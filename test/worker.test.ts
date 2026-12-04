@@ -19,6 +19,8 @@ async function mount(keyring = 'os-keyring') {
     {
       default: (orca: OrcaWorkerApi) =>
         createRuntime(orca, {
+          // Never the real Azure CLI in unit tests.
+          cliToken: async () => ({ token: 'fake-entra-token', expiresAt: Date.now() + 3600_000 }),
           testConnection: async (profile, password) => {
             tested.push({ profile, password })
             return { serverVersion: 'PostgreSQL 18', user: profile.user, database: profile.database, tls: { version: 'TLSv1.3', cipher: 'x' }, ms: 1 }
@@ -129,16 +131,38 @@ test('delete removes the profile and its password', async () => {
   await worker.deactivate()
 })
 
-test('invalid input and Entra (not yet) return typed errors', async () => {
+test('invalid input returns a typed error naming the field', async () => {
   const { worker } = await mount()
   const bad = await worker.request('pg.profiles.save', { profile: { ...GOOD, host: 'x/y' } as never })
   assert.equal(bad.ok, false)
   if (!bad.ok) assert.deepEqual([bad.error.code, bad.error.field], ['invalid_profile', 'host'])
-  const entra = await worker.request('pg.profiles.test', {
-    draft: { ...GOOD, auth: { kind: 'entra', source: 'azure-cli', scope: 'azure-flexible' } } as never
+  await worker.deactivate()
+})
+
+test('Entra (Azure CLI) profiles connect with the token as the password, and store no password', async () => {
+  const { worker, host, tested } = await mount()
+  const entraProfile = { ...GOOD, auth: { kind: 'entra', source: 'azure-cli', scope: 'azure-flexible' } }
+  const saved = await worker.request('pg.profiles.save', { profile: entraProfile as never, password: 'ignored' })
+  assert.ok(saved.ok)
+  if (!saved.ok) return
+  assert.equal(saved.data.hasPassword, false)
+  assert.deepEqual(secretsOf(host), {}, 'no password stored for Entra profiles')
+  assert.ok((await worker.request('pg.profiles.test', { id: saved.data.id })).ok)
+  assert.equal(tested.at(-1)?.password, 'fake-entra-token')
+  await worker.deactivate()
+})
+
+test('browser sign-in without a client id explains what is missing', async () => {
+  const { worker } = await mount()
+  const saved = await worker.request('pg.profiles.save', {
+    profile: { ...GOOD, auth: { kind: 'entra', source: 'browser', scope: 'azure-flexible' } } as never
   })
-  assert.equal(entra.ok, false)
-  if (!entra.ok) assert.equal(entra.error.code, 'not_supported_yet')
+  assert.ok(saved.ok)
+  if (!saved.ok) return
+  const signIn = await worker.request('pg.auth.signIn', { id: saved.data.id })
+  assert.equal(signIn.ok, false)
+  if (!signIn.ok) assert.equal(signIn.error.code, 'entra_not_configured')
+  assert.deepEqual(await worker.request('pg.auth.info'), { browserConfigured: false, tenant: 'organizations' })
   await worker.deactivate()
 })
 

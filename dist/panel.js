@@ -65,28 +65,54 @@ var TLS_OPTIONS = [
   { value: "verify-ca", label: "Verify certificate only" },
   { value: "disable", label: "Disable TLS (insecure)" }
 ];
-function profileForm(existing, keyringOk, actions) {
+function profileForm(existing, ctx, actions) {
+  const entra = existing?.auth.kind === "entra" ? existing.auth : null;
   const name = input("text", existing?.name ?? "", { maxlength: "64", placeholder: "e.g. Local dev" });
   const host = input("text", existing?.host ?? "localhost", { maxlength: "253" });
   const port = input("number", String(existing?.port ?? 5432), { min: "1", max: "65535" });
   const database = input("text", existing?.database ?? "postgres", { maxlength: "63" });
   const user = input("text", existing?.user ?? "postgres", { maxlength: "128" });
+  const userHint = el("p", { className: "hint" });
   const authKind = select(
     [
       { value: "password", label: "User name and password" },
-      { value: "entra", label: "Microsoft Entra ID (next version)", disabled: true }
+      { value: "entra", label: "Microsoft Entra ID" }
     ],
-    "password"
+    existing?.auth.kind ?? "password"
   );
   const password = input("password", "", { maxlength: "1024", placeholder: existing?.hasPassword ? "●●●●●●●● (saved)" : "" });
-  const remember = checkbox("Remember in the OS keyring", keyringOk && (existing ? existing.auth.kind === "password" && existing.auth.remember : true));
-  remember.box.disabled = !keyringOk;
+  const remember = checkbox("Remember in the OS keyring", ctx.keyringOk && (existing?.auth.kind === "password" ? existing.auth.remember : true));
+  remember.box.disabled = !ctx.keyringOk;
   let forget = false;
   const forgetButton = existing?.hasPassword ? button("Forget saved password", () => {
     forget = true;
     password.placeholder = "";
     forgetButton?.remove();
   }, "btn link") : null;
+  const passwordSection = el("div", { className: "group" }, [
+    field("Password", password, ctx.keyringOk ? void 0 : "No OS keyring is available, so the password is asked for each time."),
+    remember.row,
+    forgetButton
+  ]);
+  const source = select(
+    [
+      { value: "azure-cli", label: "Azure CLI (uses your `az login`)" },
+      { value: "browser", label: "Browser sign-in with Microsoft (MFA)" }
+    ],
+    entra?.source ?? "azure-cli"
+  );
+  const scope = select(
+    [
+      { value: "azure-flexible", label: "Azure Database for PostgreSQL" },
+      { value: "cosmos", label: "Azure Cosmos DB for PostgreSQL" },
+      { value: "custom", label: "Custom scope" }
+    ],
+    entra?.scope ?? "azure-flexible"
+  );
+  const customScope = input("text", entra?.customScope ?? "", { maxlength: "256", placeholder: "https://…/.default" });
+  const customRow = field("Custom scope", customScope, "An https scope ending in /.default.");
+  const browserNote = el("p", { className: "hint warn" });
+  const entraSection = el("div", { className: "group" }, [field("Token from", source), browserNote, field("Service", scope), customRow]);
   const tlsMode = select(TLS_OPTIONS, existing?.tls.mode ?? "verify-full");
   const tlsWarning = el("p", { className: "warn small" });
   const caPem = el("textarea", { className: "input mono", attrs: { rows: "4", spellcheck: "false", placeholder: "-----BEGIN CERTIFICATE-----" } });
@@ -95,11 +121,24 @@ function profileForm(existing, keyringOk, actions) {
   const production = checkbox("Production (confirm dangerous statements)", existing?.production ?? false);
   const color = select(COLORS.map((c) => ({ value: c, label: c === "none" ? "No colour" : c[0].toUpperCase() + c.slice(1) })), existing?.color ?? "none");
   const message = el("p", { className: "form-message", attrs: { role: "status" } });
-  const updateTlsWarning = () => {
+  const sync = () => {
+    const isEntra = authKind.value === "entra";
+    passwordSection.hidden = isEntra;
+    entraSection.hidden = !isEntra;
+    customRow.hidden = scope.value !== "custom";
+    userHint.textContent = isEntra ? "Your Entra sign-in name (e.g. name@company.com), or the Entra group name the server knows." : "";
+    browserNote.textContent = isEntra && source.value === "browser" && !ctx.browserConfigured ? "Browser sign-in needs your Entra app (client) ID in PostgreSQL Studio settings first." : "";
+    if (isEntra && tlsMode.value === "disable") tlsMode.value = "verify-full";
     tlsWarning.textContent = tlsMode.value === "disable" ? "Without TLS, your password and data travel in plain text. Only use this for a local server." : tlsMode.value === "verify-ca" ? "The certificate is checked, but not that it belongs to this host name." : "";
   };
-  tlsMode.addEventListener("change", updateTlsWarning);
-  updateTlsWarning();
+  for (const control of [authKind, source, scope, tlsMode]) control.addEventListener("change", sync);
+  sync();
+  const authConfig = () => {
+    if (authKind.value !== "entra") return { kind: "password", remember: remember.box.checked };
+    const a = { kind: "entra", source: source.value, scope: scope.value };
+    if (a.scope === "custom") a.customScope = customScope.value.trim();
+    return a;
+  };
   const draft = () => {
     const d = {
       name: name.value,
@@ -107,7 +146,7 @@ function profileForm(existing, keyringOk, actions) {
       port: Number(port.value),
       database: database.value,
       user: user.value,
-      auth: { kind: "password", remember: remember.box.checked },
+      auth: authConfig(),
       tls: caPem.value.trim() ? { mode: tlsMode.value, caPem: caPem.value } : { mode: tlsMode.value },
       readOnly: readOnly.box.checked,
       production: production.box.checked,
@@ -120,19 +159,18 @@ function profileForm(existing, keyringOk, actions) {
     message.className = `form-message ${kind}`;
     message.textContent = text;
   };
-  const showError = (error) => {
-    show2("error", describeError(error));
-  };
+  const showError = (error) => show2("error", describeError(error));
   const busy = (on) => {
     for (const b of [saveButton, testButton]) b.disabled = on;
   };
   const testButton = button("Test connection", () => {
     busy(true);
-    show2("muted", "Connecting…");
-    const typed = password.value || void 0;
+    show2("muted", authKind.value === "entra" ? "Getting a Microsoft token and connecting…" : "Connecting…");
+    const typed = authKind.value === "password" ? password.value || void 0 : void 0;
     void actions.test(draft(), typed).then((result) => {
       busy(false);
       if (result.ok) show2("ok", `✓ ${describeTest(result.data)}`);
+      else if (result.error.code === "signin_required") show2("error", "Save first, then use “Sign in with Microsoft” on the connection.");
       else showError(result.error);
     });
   });
@@ -140,7 +178,7 @@ function profileForm(existing, keyringOk, actions) {
     busy(true);
     const typed = password.value;
     password.value = "";
-    const pw = forget ? null : typed !== "" ? typed : void 0;
+    const pw = authKind.value === "entra" ? null : forget ? null : typed !== "" ? typed : void 0;
     void actions.save(draft(), pw).then((result) => {
       busy(false);
       if (result.ok) actions.done();
@@ -153,10 +191,10 @@ function profileForm(existing, keyringOk, actions) {
     field("Host", host, "Host name or IP address only."),
     el("div", { className: "row2" }, [field("Port", port), field("Database", database)]),
     field("User", user),
+    userHint,
     field("Authentication", authKind),
-    field("Password", password, keyringOk ? void 0 : "No OS keyring is available, so the password is asked for each time."),
-    remember.row,
-    forgetButton,
+    passwordSection,
+    entraSection,
     field("TLS", tlsMode),
     tlsWarning,
     el("details", {}, [el("summary", { text: "Custom CA certificate (optional)" }), caPem]),
@@ -172,31 +210,71 @@ function profileForm(existing, keyringOk, actions) {
 function badge(text, kind = "") {
   return el("span", { className: `badge ${kind}`, text });
 }
+function authBadge(profile) {
+  if (profile.auth.kind === "password") return badge(profile.hasPassword ? "Password saved" : "Asks for password");
+  return badge(profile.auth.source === "azure-cli" ? "Entra ID · Azure CLI" : "Entra ID · Browser", "accent");
+}
+var signInListeners = /* @__PURE__ */ new Map();
 function card(profile, actions) {
   const status = el("p", { className: "form-message", attrs: { role: "status" } });
   const ask = input("password", "", { placeholder: "Password for this test", maxlength: "1024" });
   const askRow = el("div", { className: "ask" }, [ask]);
   askRow.hidden = true;
+  const signInRow = el("div", { className: "actions" });
+  signInRow.hidden = true;
+  const say = (kind, text) => {
+    status.className = `form-message ${kind}`;
+    status.textContent = text;
+  };
   const runTest = () => {
     const typed = ask.value || void 0;
     ask.value = "";
-    status.className = "form-message muted";
-    status.textContent = "Connecting…";
+    say("muted", profile.auth.kind === "entra" ? "Getting a Microsoft token and connecting…" : "Connecting…");
     void actions.test(profile.id, typed).then((result) => {
       if (result.ok) {
         askRow.hidden = true;
-        status.className = "form-message ok";
-        status.textContent = `✓ ${describeTest(result.data)}`;
+        signInRow.hidden = true;
+        say("ok", `✓ ${describeTest(result.data)}`);
         return;
       }
-      status.className = "form-message error";
-      status.textContent = describeError(result.error);
-      if (result.error.code === "password_required" || result.error.code === "auth_failed") {
+      say("error", describeError(result.error));
+      if (result.error.code === "password_required" || result.error.code === "auth_failed" && profile.auth.kind === "password") {
         askRow.hidden = false;
         ask.focus();
       }
+      if (result.error.code === "signin_required") offerSignIn();
     });
   };
+  const offerSignIn = () => {
+    signInRow.hidden = false;
+    signInRow.replaceChildren(
+      button("Sign in with Microsoft", () => {
+        say("muted", "Preparing Microsoft sign-in…");
+        void actions.signIn(profile.id).then((result) => {
+          if (!result.ok) {
+            say("error", describeError(result.error));
+            return;
+          }
+          const url = result.data.url;
+          signInRow.replaceChildren(
+            button("Open Microsoft sign-in page", () => {
+              void actions.openExternal(url).then((opened) => {
+                say("muted", opened ? "Finish signing in in your browser, then come back here." : "The sign-in page was not opened.");
+              });
+            }, "btn small primary")
+          );
+          say("muted", "Click to open the Microsoft sign-in page in your browser.");
+        });
+      }, "btn small primary")
+    );
+  };
+  signInListeners.set(profile.id, (ok, message) => {
+    if (ok) {
+      signInRow.hidden = true;
+      say("ok", "✓ Signed in with Microsoft. Testing the connection…");
+      runTest();
+    } else say("error", message ?? "Sign-in failed.");
+  });
   ask.addEventListener("keydown", (event) => {
     if (event.key === "Enter") runTest();
   });
@@ -214,17 +292,14 @@ function card(profile, actions) {
     }
     clearTimeout(armed);
     void actions.remove(profile.id).then((result) => {
-      if (!result.ok) {
-        status.className = "form-message error";
-        status.textContent = describeError(result.error);
-      }
+      if (!result.ok) say("error", describeError(result.error));
     });
   }, "btn small");
   const badges = [
     profile.production ? badge("Production", "danger") : null,
     profile.readOnly ? badge("Read-only") : null,
     profile.tls.mode === "disable" ? badge("No TLS", "danger") : profile.tls.mode === "verify-ca" ? badge("TLS: CA only", "warn") : null,
-    profile.auth.kind === "password" ? badge(profile.hasPassword ? "Password saved" : "Asks for password") : badge("Entra ID")
+    authBadge(profile)
   ];
   return el("li", { className: `card color-${profile.color}` }, [
     el("div", { className: "card-head" }, [el("strong", { text: profile.name })]),
@@ -236,21 +311,34 @@ function card(profile, actions) {
       del
     ]),
     askRow,
+    signInRow,
     status
   ]);
 }
 function connectionList(profiles, actions) {
+  signInListeners.clear();
+  const usesBrowser = profiles.some((p) => p.auth.kind === "entra" && p.auth.source === "browser");
+  const signOutNote = el("span", { className: "muted small" });
   return el("section", { className: "list" }, [
     el("div", { className: "list-head" }, [
       el("h2", { text: "Connections" }),
       button("+ Add", () => actions.add(), "btn small primary")
     ]),
-    profiles.length ? el("ul", { className: "cards" }, profiles.map((p) => card(p, actions))) : el("p", { className: "muted", text: "No connections yet. Add one to get started." })
+    profiles.length ? el("ul", { className: "cards" }, profiles.map((p) => card(p, actions))) : el("p", { className: "muted", text: "No connections yet. Add one to get started." }),
+    usesBrowser ? el("div", { className: "actions" }, [
+      button("Sign out of Microsoft", () => {
+        void actions.signOut().then((r) => {
+          signOutNote.textContent = r.ok ? "Signed out. Microsoft tokens removed." : describeError(r.error);
+        });
+      }, "btn link"),
+      signOutNote
+    ]) : null
   ]);
 }
 
 // src/panel/main.ts
 var root = document.getElementById("app");
+var REQUEST_TIMEOUT = 6e4;
 async function safely(request) {
   try {
     return await request;
@@ -263,35 +351,49 @@ async function safely(request) {
     return { ok: false, error: failure };
   }
 }
+async function openExternal(url) {
+  if (!orca.shell) return false;
+  const result = await orca.shell.openExternal(url);
+  return result.opened;
+}
 function show(...nodes) {
   root?.replaceChildren(el("h1", { text: "PostgreSQL Studio" }), ...nodes);
 }
 async function renderList() {
   let state;
   let profiles;
+  let ctx;
   try {
-    ;
-    [state, profiles] = await Promise.all([orca.plugin.request("pg.state"), orca.plugin.request("pg.profiles.list")]);
+    const [s, p, auth] = await Promise.all([
+      orca.plugin.request("pg.state"),
+      orca.plugin.request("pg.profiles.list"),
+      orca.plugin.request("pg.auth.info")
+    ]);
+    state = s;
+    profiles = p;
+    ctx = { keyringOk: s.keyring === "os-keyring", browserConfigured: auth.browserConfigured };
   } catch {
     show(el("p", { className: "error", text: "Could not reach the plugin worker." }));
     return;
   }
-  const keyringOk = state.keyring === "os-keyring";
   show(
     connectionList(profiles, {
-      add: () => renderForm(null, keyringOk),
-      edit: (profile) => renderForm(profile, keyringOk),
+      add: () => renderForm(null, ctx),
+      edit: (profile) => renderForm(profile, ctx),
       remove: (id) => safely(orca.plugin.request("pg.profiles.delete", { id })),
-      test: (id, password) => safely(orca.plugin.request("pg.profiles.test", password ? { id, password } : { id }, { timeoutMs: 6e4 }))
+      test: (id, password) => safely(orca.plugin.request("pg.profiles.test", password ? { id, password } : { id }, { timeoutMs: REQUEST_TIMEOUT })),
+      signIn: (id) => safely(orca.plugin.request("pg.auth.signIn", { id }, { timeoutMs: REQUEST_TIMEOUT })),
+      openExternal,
+      signOut: () => safely(orca.plugin.request("pg.auth.signOut"))
     }),
     el("footer", { className: "muted small", text: `v${state.version} · ${state.connected} connected` })
   );
 }
-function renderForm(existing, keyringOk) {
+function renderForm(existing, ctx) {
   show(
-    profileForm(existing, keyringOk, {
+    profileForm(existing, ctx, {
       save: (profile, password) => safely(orca.plugin.request("pg.profiles.save", password === void 0 ? { profile } : { profile, password })),
-      test: (draft, password) => safely(orca.plugin.request("pg.profiles.test", password ? { draft, password } : { draft }, { timeoutMs: 6e4 })),
+      test: (draft, password) => safely(orca.plugin.request("pg.profiles.test", password ? { draft, password } : { draft }, { timeoutMs: REQUEST_TIMEOUT })),
       done: () => void renderList()
     })
   );
@@ -299,4 +401,5 @@ function renderForm(existing, keyringOk) {
 orca.plugin.on("pg.changed", () => {
   if (!root?.querySelector(".form")) void renderList();
 });
+orca.plugin.on("pg.signin", (event) => signInListeners.get(event.profileId)?.(event.ok, event.message));
 void renderList();
