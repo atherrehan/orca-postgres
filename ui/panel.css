@@ -243,3 +243,15 @@ details summary {
   font-size: 12px;
   word-break: break-word;
 }
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.badge.accent {
+  border-color: #4f8cff;
+  color: #4f8cff;
+}
+

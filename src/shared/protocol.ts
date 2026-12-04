@@ -72,9 +72,17 @@ declare module 'orca' {
     'pg.profiles.save': { input: SaveProfileInput; output: Result<ProfileView> }
     'pg.profiles.delete': { input: { id: string }; output: Result<null> }
     'pg.profiles.test': { input: TestProfileInput; output: Result<ConnectionTest> }
+    /** Starts Microsoft browser sign-in for a profile; answers the URL for the panel to open. */
+    'pg.auth.signIn': { input: { id: string }; output: Result<{ url: string }> }
+    /** Forgets every Microsoft account and refresh token the plugin holds. */
+    'pg.auth.signOut': { output: Result<null> }
+    /** Which Entra options are configured (no secrets). */
+    'pg.auth.info': { output: { browserConfigured: boolean; tenant: string } }
   }
   interface PluginPanelEvents {
     /** Something changed (connections, profiles); panels and editors reload what they show. */
     'pg.changed': { reason: string }
+    /** A browser sign-in finished. */
+    'pg.signin': { profileId: string; ok: boolean; message?: string }
   }
 }

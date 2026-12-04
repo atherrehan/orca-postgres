@@ -8,6 +8,11 @@ export type StudioErrorCode =
   | 'keyring_unavailable'
   | 'password_required'
   | 'not_supported_yet'
+  | 'entra_not_configured'
+  | 'signin_required'
+  | 'entra_failed'
+  | 'azcli_not_found'
+  | 'azcli_login_required'
   | 'auth_failed'
   | 'tls_failed'
   | 'host_not_found'
@@ -24,6 +29,11 @@ export const ERROR_MESSAGES: Readonly<Record<StudioErrorCode, string>> = {
   keyring_unavailable: 'This machine has no OS keyring available to Orca, so passwords cannot be saved. Enter it each time instead.',
   password_required: 'Enter the password for this connection.',
   not_supported_yet: 'This sign-in method is not available yet.',
+  entra_not_configured: 'Browser sign-in needs your Entra app (client) ID in PostgreSQL Studio settings.',
+  signin_required: 'Sign in with Microsoft to use this connection.',
+  entra_failed: 'Microsoft Entra ID sign-in failed.',
+  azcli_not_found: 'The Azure CLI (az) was not found. Install it, or use browser sign-in.',
+  azcli_login_required: 'The Azure CLI is not signed in.',
   auth_failed: 'The server rejected the user name or password.',
   tls_failed: 'The server certificate could not be verified.',
   host_not_found: 'The server name could not be found.',

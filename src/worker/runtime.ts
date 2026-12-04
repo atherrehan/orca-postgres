@@ -9,6 +9,9 @@ import {
   type Result,
   type StudioState
 } from '../shared/protocol.ts'
+import type { CliTokenFn } from './auth/entra.ts'
+import { TokenService } from './auth/entra.ts'
+import { BrowserAuth, type MsalFactory } from './auth/msal.ts'
 import { testConnection, type Driver } from './db/connect.ts'
 import { KeyStore, type SecretsPort } from './keystore.ts'
 import { ProfileStore, validateDraft } from './profiles.ts'
@@ -16,6 +19,10 @@ import { ProfileStore, validateDraft } from './profiles.ts'
 export type RuntimeDeps = {
   /** postgres.js; main.ts passes the real one, tests pass nothing or a fake. */
   driver?: Driver
+  /** MSAL's PublicClientApplication factory; main.ts passes the real one. */
+  msal?: MsalFactory
+  /** Replaces the Azure CLI token call (unit tests). */
+  cliToken?: CliTokenFn
   /** Replaces the connection test entirely (unit tests). */
   testConnection?: (profile: ConnectionProfile, password: string) => Promise<ConnectionTest>
 }
@@ -71,7 +78,14 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): void
       if (!deps.driver) throw new StudioError('internal')
       return testConnection(deps.driver, profile, password)
     })
-  const keys = new KeyStore(secretsPort(orca))
+  const secrets = secretsPort(orca)
+  const keys = new KeyStore(secrets)
+  const tokens = new TokenService({
+    settings: async () =>
+      orca.grantedCapabilities.includes('settings:own') ? ((await orca.settings.get()) as Record<string, unknown>) : {},
+    ...(deps.cliToken ? { cli: deps.cliToken } : {}),
+    browser: deps.msal ? new BrowserAuth(deps.msal, secrets) : null
+  })
   const profiles = new ProfileStore({
     get: (key) => orca.storage.get(key),
     set: (key, value) => orca.storage.set(key, value as never)
@@ -97,9 +111,12 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): void
     }
   }
 
-  /** The password to use for one connection attempt: given now, or remembered in the keyring. */
+  /**
+   * The secret for one connection attempt: an Entra access token, or a password given now or
+   * remembered in the keyring. Never returned to the panel.
+   */
   const passwordFor = async (profile: ConnectionProfile, given: unknown): Promise<string> => {
-    if (profile.auth.kind !== 'password') throw new StudioError('not_supported_yet')
+    if (profile.auth.kind === 'entra') return tokens.token(profile)
     if (typeof given === 'string' && given !== '') return given
     const saved = profile.id ? await keys.password(profile.id) : null
     if (saved === null) throw new StudioError('password_required')
@@ -157,7 +174,7 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): void
         profile = { ...draft, id: draft.id ?? '' }
         // A remembered password is only ever sent to the server it was saved for. If an edit
         // changes where it would go, the person has to type it again.
-        if (draft.id && typeof given !== 'string') {
+        if (draft.id && draft.auth.kind === 'password' && typeof given !== 'string') {
           const saved = await profiles.get(draft.id)
           if (destinationChanged(saved, draft)) {
             throw new StudioError('password_required', {
@@ -168,6 +185,30 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): void
       }
       const password = await passwordFor(profile, given)
       return runTest(profile, password)
+    })
+  )
+
+  orca.panels.handle('pg.auth.info', async () => {
+    const { clientId, tenant } = await tokens.entraSettings()
+    return { browserConfigured: clientId !== null && deps.msal !== undefined, tenant }
+  })
+
+  orca.panels.handle('pg.auth.signIn', (input) =>
+    settle(async () => {
+      const profile = await profiles.get(typeof input?.id === 'string' ? input.id : '')
+      const url = await tokens.startBrowserSignIn(profile, (outcome) => {
+        orca.panels.post('pg.signin', outcome.message === undefined ? { profileId: outcome.profileId, ok: outcome.ok } : outcome)
+        orca.log(`Microsoft sign-in ${outcome.ok ? 'completed' : 'failed'}`)
+      })
+      return { url }
+    })
+  )
+
+  orca.panels.handle('pg.auth.signOut', () =>
+    settle(async () => {
+      await tokens.signOut()
+      changed('signout')
+      return null
     })
   )
 

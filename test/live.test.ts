@@ -98,6 +98,30 @@ if (!live) {
     await worker.deactivate()
   })
 
+  test('live: Entra ID via the Azure CLI connects with a token (skipped if az is not signed in)', async () => {
+    let upn = ''
+    try {
+      const { execFileSync } = await import('node:child_process')
+      const shellArgs = ['account', 'show', '--query', 'user.name', '--output', 'tsv']
+      upn = (process.platform === 'win32'
+        ? execFileSync('cmd.exe', ['/d', '/s', '/c', 'az', ...shellArgs], { encoding: 'utf8', windowsHide: true })
+        : execFileSync('az', shellArgs, { encoding: 'utf8' })
+      ).trim()
+    } catch {
+      return
+    }
+    if (!upn) return
+    const { worker } = await mount()
+    const result = await worker.request('pg.profiles.test', {
+      draft: profile({ user: upn, auth: { kind: 'entra', source: 'azure-cli', scope: 'azure-flexible' } }) as never
+    })
+    assert.ok(result.ok, JSON.stringify(result))
+    if (!result.ok) return
+    assert.equal(result.data.user.toLowerCase(), upn.toLowerCase())
+    assert.ok(result.data.tls, 'TLS must be on')
+    await worker.deactivate()
+  })
+
   test('live: a host that does not exist is host_not_found', async () => {
     const { worker } = await mount()
     const result = await worker.request('pg.profiles.test', { draft: profile({ host: 'no-such-host.invalid', auth: { kind: 'password', remember: false } }) as never, password: 'x' })
