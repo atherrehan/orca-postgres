@@ -1,0 +1,48 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "postgres-studio",
+  "name": "PostgreSQL Studio",
+  "version": "0.1.0",
+  "description": "A pgAdmin-style PostgreSQL client for Orca: object browser and Query Tool, with username/password and Microsoft Entra ID sign-in. Secure by default.",
+  "author": {
+    "name": "atherrehan",
+    "url": "https://github.com/atherrehan"
+  },
+  "repository": "https://github.com/atherrehan/orca-postgres",
+  "homepage": "https://github.com/atherrehan/orca-postgres",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.276"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "dist/worker.mjs",
+  "contributes": {
+    "panels": [
+      { "id": "browser", "title": "PostgreSQL", "icon": "database", "entry": "ui/panel.html" }
+    ],
+    "customEditors": [
+      { "id": "query", "title": "Query Tool", "extensions": [".pgsql"], "entry": "ui/editor.html", "priority": "default", "frame": "isolated" },
+      { "id": "query-sql", "title": "Query Tool", "extensions": [".sql"], "entry": "ui/editor.html", "priority": "option", "frame": "isolated" }
+    ],
+    "newFiles": [
+      { "id": "new-query", "title": "New PostgreSQL Query", "extension": ".pgsql", "template": "templates/query.pgsql" }
+    ],
+    "statusBarItems": [
+      { "id": "connections", "text": "PG: 0 connected", "icon": "database", "tone": "neutral", "tooltip": "PostgreSQL Studio connections" }
+    ],
+    "settings": [
+      { "key": "rowLimit", "title": "Row limit", "description": "Rows fetched per query before you ask for more.", "type": "integer", "default": 1000, "minimum": 1, "maximum": 1000000 },
+      { "key": "statementTimeoutSec", "title": "Statement timeout (seconds)", "description": "0 means no timeout. Production connections use their own timeout.", "type": "integer", "default": 0, "minimum": 0, "maximum": 86400 },
+      { "key": "productionStatementTimeoutSec", "title": "Production statement timeout (seconds)", "type": "integer", "default": 60, "minimum": 0, "maximum": 86400 },
+      { "key": "entraClientId", "title": "Entra ID app (client) ID", "description": "Your own app registration for browser sign-in. Not needed for the Azure CLI method.", "type": "string", "default": "", "maxLength": 64 },
+      { "key": "entraTenant", "title": "Entra ID tenant", "description": "Tenant ID (GUID) or 'organizations'.", "type": "string", "default": "organizations", "maxLength": 64 }
+    ]
+  },
+  "capabilities": [
+    { "kind": "secrets:own" },
+    { "kind": "storage:own" },
+    { "kind": "settings:own" }
+  ]
+}

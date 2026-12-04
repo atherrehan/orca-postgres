@@ -1,0 +1,36 @@
+:root {
+  color-scheme: light dark;
+  --ps-border: color-mix(in srgb, var(--orca-foreground) 15%, transparent);
+  --ps-subtle: color-mix(in srgb, var(--orca-foreground) 6%, transparent);
+  --ps-error: var(--orca-error, #d14343);
+}
+
+body {
+  margin: 0;
+  padding: 12px;
+  font: 13px/1.45 system-ui, sans-serif;
+  color: var(--orca-foreground);
+  background: var(--orca-background);
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.muted {
+  opacity: 0.7;
+}
+
+.small {
+  font-size: 11px;
+}
+
+.error {
+  color: var(--ps-error);
+}
+
+footer {
+  margin-top: 16px;
+}

@@ -1,0 +1,135 @@
+:root {
+  color-scheme: light dark;
+  --ps-border: color-mix(in srgb, var(--orca-foreground) 15%, transparent);
+  --ps-subtle: color-mix(in srgb, var(--orca-foreground) 6%, transparent);
+  --ps-accent: #4f8cff;
+  --ps-ok: var(--orca-success, #2e9e5b);
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  display: grid;
+  grid-template-rows: auto minmax(120px, 1fr) minmax(90px, 35%) auto;
+  font: 13px/1.4 system-ui, sans-serif;
+  color: var(--orca-foreground);
+  background: var(--orca-background);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--ps-border);
+}
+
+.toolbar button {
+  padding: 3px 10px;
+  border: 1px solid var(--ps-border);
+  border-radius: 4px;
+  background: var(--ps-subtle);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.toolbar button:hover:not(:disabled) {
+  border-color: var(--ps-accent);
+}
+
+.toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--orca-foreground) 35%, transparent);
+}
+
+.sep {
+  width: 1px;
+  height: 18px;
+  background: var(--ps-border);
+}
+
+.spacer {
+  flex: 1;
+}
+
+#editor {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid var(--ps-border);
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--ps-border);
+}
+
+.tab {
+  padding: 4px 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  opacity: 0.7;
+}
+
+.tab.selected {
+  border-bottom-color: var(--ps-accent);
+  opacity: 1;
+  font-weight: 600;
+}
+
+.messages {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 10px;
+  white-space: pre-wrap;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+}
+
+.statusbar {
+  display: flex;
+  gap: 16px;
+  padding: 3px 10px;
+  font-size: 11px;
+  border-top: 1px solid var(--ps-border);
+}
+
+.muted {
+  opacity: 0.7;
+}

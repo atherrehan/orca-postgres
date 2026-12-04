@@ -1,0 +1,39 @@
+{
+  "name": "orca-postgres",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PostgreSQL Studio: a pgAdmin-style PostgreSQL client plugin for the Orca IDE",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "types": "orca plugin types .",
+    "build": "node scripts/build.mjs",
+    "verify-build": "node scripts/verify-build.mjs",
+    "typecheck": "tsc -p .",
+    "test": "orca plugin test .",
+    "validate": "orca plugin validate .",
+    "audit:static": "node scripts/audit.mjs",
+    "dev": "orca plugin dev watch .",
+    "check": "npm run audit:static && npm run typecheck && npm run verify-build && npm run test && npm run validate"
+  },
+  "dependencies": {
+    "@azure/msal-node": "7.2.4",
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-sql": "6.10.0",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
+    "@lezer/highlight": "1.2.5",
+    "postgres": "4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}
