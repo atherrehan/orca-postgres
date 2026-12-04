@@ -1,0 +1,43 @@
+# CI for PostgreSQL Studio. Typecheck, tests and `orca plugin validate` need the Orca app and run
+# locally with `npm run check`. CI proves dist/ is built from src/, audits the source, and scans
+# for secrets. The private-identifier check needs the git-ignored .audit-private.txt, so it only
+# runs locally.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, verify dist and audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install (no install scripts)
+        run: npm ci --ignore-scripts
+      - name: dist/ matches a fresh build of src/
+        run: node scripts/verify-build.mjs
+      - name: Static security audit
+        run: node scripts/audit.mjs
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
