@@ -5,13 +5,21 @@
 import postgres from 'postgres'
 import { PublicClientApplication } from '@azure/msal-node'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { createRuntime } from './runtime.ts'
+import { createRuntime, type Runtime } from './runtime.ts'
 
 export { statusText } from './runtime.ts'
 
+let runtime: Runtime | null = null
+
 export default function activate(orca: OrcaWorkerApi): void {
-  createRuntime(orca, {
+  runtime = createRuntime(orca, {
     driver: postgres,
     msal: (config) => new PublicClientApplication(config)
   })
+}
+
+/** Orca awaits this before stopping the worker: close every database connection cleanly. */
+export async function deactivate(): Promise<void> {
+  await runtime?.close()
+  runtime = null
 }

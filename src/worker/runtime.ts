@@ -12,7 +12,9 @@ import {
 import type { CliTokenFn } from './auth/entra.ts'
 import { TokenService } from './auth/entra.ts'
 import { BrowserAuth, type MsalFactory } from './auth/msal.ts'
-import { testConnection, type Driver } from './db/connect.ts'
+import { children, databaseOf, validateRef } from './db/catalog.ts'
+import { mapError, testConnection, type Driver } from './db/connect.ts'
+import { Pools } from './db/pools.ts'
 import { KeyStore, type SecretsPort } from './keystore.ts'
 import { ProfileStore, validateDraft } from './profiles.ts'
 
@@ -71,7 +73,9 @@ function secretsPort(orca: OrcaWorkerApi): SecretsPort {
   }
 }
 
-export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): void {
+export type Runtime = { close(): Promise<void> }
+
+export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runtime {
   const runTest =
     deps.testConnection ??
     ((profile: ConnectionProfile, password: string): Promise<ConnectionTest> => {
@@ -91,6 +95,19 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): void
     set: (key, value) => orca.storage.set(key, value as never)
   })
   const state = { connected: 0 }
+  const pools = deps.driver
+    ? new Pools(deps.driver, (count) => {
+        state.connected = count
+        void refreshStatusBar()
+        changed('connections')
+      })
+    : null
+  /** Passwords typed for "ask each time" profiles, kept in memory for the open session only. */
+  const sessionPasswords = new Map<string, string>()
+  const closeProfile = async (id: string): Promise<void> => {
+    sessionPasswords.delete(id)
+    await pools?.closeProfile(id)
+  }
 
   const view = async (profile: ConnectionProfile): Promise<ProfileView> => ({
     ...profile,
@@ -149,6 +166,8 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): void
         await keys.forgetPassword(saved.id)
       }
       else if (typeof newPassword === 'string') await keys.savePassword(saved.id, newPassword)
+      // Settings changed: open connections reconnect with the new ones next time.
+      await closeProfile(saved.id)
       changed('profiles')
       return view(saved)
     })
@@ -159,6 +178,7 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): void
       const id = typeof input?.id === 'string' ? input.id : ''
       await profiles.delete(id)
       await keys.forgetPassword(id)
+      await closeProfile(id)
       changed('profiles')
       return null
     })
@@ -207,11 +227,67 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): void
   orca.panels.handle('pg.auth.signOut', () =>
     settle(async () => {
       await tokens.signOut()
+      for (const p of await profiles.list()) {
+        if (p.auth.kind === 'entra' && p.auth.source === 'browser') await closeProfile(p.id)
+      }
       changed('signout')
       return null
     })
   )
 
+  const openPool = async (profileId: unknown, database: string | null, given?: unknown) => {
+    if (!pools) throw new StudioError('internal')
+    const profile = await profiles.get(typeof profileId === 'string' ? profileId : '')
+    if (typeof given === 'string' && given !== '') sessionPasswords.set(profile.id, given)
+    const secret = (): Promise<string> => passwordFor(profile, sessionPasswords.get(profile.id))
+    // Fail early (and without a network round trip) when a password is needed but missing.
+    await secret()
+    return { profile, sql: await pools.get(profile, database ?? profile.database, secret) }
+  }
+
+  orca.panels.handle('pg.browser.connect', (input) =>
+    settle(async () => {
+      try {
+        const { sql } = await openPool(input?.id, null, input?.password)
+        const [row] = await sql`select version() as v`
+        return { serverVersion: String(row?.v ?? '').split(',')[0] ?? '' }
+      } catch (error) {
+        if (error instanceof StudioError && error.code === 'auth_failed' && typeof input?.id === 'string') {
+          sessionPasswords.delete(input.id)
+        }
+        throw error
+      }
+    })
+  )
+
+  orca.panels.handle('pg.browser.disconnect', (input) =>
+    settle(async () => {
+      if (typeof input?.id === 'string') await closeProfile(input.id)
+      return null
+    })
+  )
+
+  orca.panels.handle('pg.browser.connected', () => pools?.profiles() ?? [])
+
+  orca.panels.handle('pg.browser.children', (input) =>
+    settle(async () => {
+      const ref = validateRef(input?.ref)
+      const { sql } = await openPool(input?.id, databaseOf(ref))
+      try {
+        return await children(sql, ref)
+      } catch (error) {
+        throw mapError(error)
+      }
+    })
+  )
+
   void refreshStatusBar()
   orca.log(`PostgreSQL Studio worker ${VERSION} started`)
+
+  return {
+    async close() {
+      sessionPasswords.clear()
+      await pools?.closeAll()
+    }
+  }
 }

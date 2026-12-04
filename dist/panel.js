@@ -35,6 +35,22 @@ function select(options, value) {
   }
   return node;
 }
+function copyText(text) {
+  const area = el("textarea", { attrs: { readonly: "", "aria-hidden": "true" } });
+  area.value = text;
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
+}
 function checkbox(label, checked) {
   const box = el("input", { attrs: { type: "checkbox" } });
   box.checked = checked;
@@ -336,9 +352,276 @@ function connectionList(profiles, actions) {
   ]);
 }
 
+// src/shared/sql.ts
+function quoteIdent(name) {
+  return `"${name.replace(/\u0000/g, "").replace(/"/g, '""')}"`;
+}
+function ident(name) {
+  return /^[a-z_][a-z0-9_$]*$/.test(name) && !RESERVED.has(name) ? name : quoteIdent(name);
+}
+function qualified(schema, name) {
+  return `${ident(schema)}.${ident(name)}`;
+}
+function selectTop(schema, name, limit = 100) {
+  return `SELECT * FROM ${qualified(schema, name)}
+LIMIT ${limit};
+`;
+}
+var RESERVED = /* @__PURE__ */ new Set([
+  "all",
+  "analyse",
+  "analyze",
+  "and",
+  "any",
+  "array",
+  "as",
+  "asc",
+  "asymmetric",
+  "both",
+  "case",
+  "cast",
+  "check",
+  "collate",
+  "column",
+  "constraint",
+  "create",
+  "current_catalog",
+  "current_date",
+  "current_role",
+  "current_time",
+  "current_timestamp",
+  "current_user",
+  "default",
+  "deferrable",
+  "desc",
+  "distinct",
+  "do",
+  "else",
+  "end",
+  "except",
+  "false",
+  "fetch",
+  "for",
+  "foreign",
+  "from",
+  "grant",
+  "group",
+  "having",
+  "in",
+  "initially",
+  "intersect",
+  "into",
+  "lateral",
+  "leading",
+  "limit",
+  "localtime",
+  "localtimestamp",
+  "not",
+  "null",
+  "offset",
+  "on",
+  "only",
+  "or",
+  "order",
+  "placing",
+  "primary",
+  "references",
+  "returning",
+  "select",
+  "session_user",
+  "some",
+  "symmetric",
+  "system_user",
+  "table",
+  "then",
+  "to",
+  "trailing",
+  "true",
+  "union",
+  "unique",
+  "user",
+  "using",
+  "variadic",
+  "when",
+  "where",
+  "window",
+  "with"
+]);
+
+// src/panel/views/tree.ts
+var GLYPH = {
+  server: "🖥",
+  database: "🛢",
+  schema: "◇",
+  folder: "▤",
+  table: "▦",
+  view: "◫",
+  matview: "◩",
+  foreign: "⇄",
+  function: "ƒ",
+  sequence: "#",
+  column: "·",
+  key: "⚷",
+  index: "⚡",
+  constraint: "⛓"
+};
+function rowShell(depth, glyph, label, detail, expandable) {
+  const caret = el("span", { className: "caret", text: expandable ? "▸" : "" });
+  const status = el("div", { className: "node-status" });
+  const head = el("div", { className: "node", attrs: { role: "treeitem", tabindex: "0" } }, [
+    caret,
+    el("span", { className: "glyph", text: glyph, attrs: { "aria-hidden": "true" } }),
+    el("span", { className: "label", text: label }),
+    detail ? el("span", { className: "detail", text: detail }) : null,
+    el("span", { className: "node-actions" })
+  ]);
+  head.style.paddingLeft = `${4 + depth * 14}px`;
+  const childrenBox = el("div", { className: "children", attrs: { role: "group" } });
+  childrenBox.hidden = true;
+  return { element: el("div", { className: "branch" }, [head, status, childrenBox]), childrenBox, caret, status };
+}
+function setStatus(row, kind, text, depth) {
+  row.status.className = `node-status ${kind}`;
+  row.status.textContent = text;
+  row.status.style.paddingLeft = `${22 + depth * 14}px`;
+}
+function nodeActions(row) {
+  return row.element.querySelector(".node-actions");
+}
+function childRow(profileId, node, depth, actions) {
+  const row = rowShell(depth, GLYPH[node.icon], node.label, node.detail, node.ref !== void 0);
+  const bar = nodeActions(row);
+  if (node.qualified) {
+    bar.append(button("Copy name", () => copyText(node.qualified ?? ""), "mini"));
+  }
+  const ref = node.ref;
+  if (ref && ref.kind === "relation") {
+    bar.append(button("Copy SELECT", () => copyText(selectTop(ref.schema, ref.name)), "mini"));
+  }
+  if (ref) wireExpand(row, depth, () => actions.children(profileId, ref), (n) => childRow(profileId, n, depth + 1, actions));
+  return row.element;
+}
+function wireExpand(row, depth, load2, render, before) {
+  let loaded = false;
+  const head = row.element.firstElementChild;
+  const fill = async () => {
+    if (before && !await before()) return;
+    setStatus(row, "muted", "Loading…", depth);
+    const result = await load2();
+    if (!result.ok) {
+      setStatus(row, "error", describeError(result.error), depth);
+      row.childrenBox.hidden = true;
+      row.caret.textContent = "▸";
+      return;
+    }
+    setStatus(row, "", "", depth);
+    const nodes = result.data.nodes.map(render);
+    row.childrenBox.replaceChildren(
+      ...nodes.length ? nodes : [el("div", { className: "empty", text: "Empty" })],
+      ...result.data.truncated ? [el("div", { className: "empty", text: "Showing the first 2,000." })] : []
+    );
+    loaded = true;
+  };
+  const toggle = () => {
+    const opening = row.childrenBox.hidden;
+    row.childrenBox.hidden = !opening;
+    row.caret.textContent = opening ? "▾" : "▸";
+    if (opening && !loaded) void fill();
+  };
+  head.addEventListener("click", (event) => {
+    if (event.target.closest(".node-actions")) return;
+    toggle();
+  });
+  head.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      toggle();
+    }
+  });
+  return {
+    reload() {
+      loaded = false;
+      row.childrenBox.replaceChildren();
+      if (!row.childrenBox.hidden) void fill();
+    }
+  };
+}
+function serverRow(profile, connected, actions) {
+  const detail = `${profile.host}${profile.production ? " · production" : ""}${profile.readOnly ? " · read-only" : ""}`;
+  const row = rowShell(0, GLYPH.server, profile.name, detail, true);
+  row.element.classList.add(`server`, `color-${profile.color}`);
+  if (connected) row.element.classList.add("connected");
+  const ask = input("password", "", { placeholder: "Password", maxlength: "1024" });
+  const askRow = el("div", { className: "ask" }, [ask]);
+  askRow.hidden = true;
+  row.element.insertBefore(askRow, row.childrenBox);
+  let pending = null;
+  const connect = async (password) => {
+    setStatus(row, "muted", profile.auth.kind === "entra" ? "Getting a Microsoft token and connecting…" : "Connecting…", 0);
+    const result = await actions.connect(profile.id, password);
+    if (result.ok) {
+      askRow.hidden = true;
+      row.element.classList.add("connected");
+      return true;
+    }
+    setStatus(row, "error", describeError(result.error), 0);
+    if (result.error.code === "password_required" || result.error.code === "auth_failed" && profile.auth.kind === "password") {
+      askRow.hidden = false;
+      ask.focus();
+    }
+    if (result.error.code === "signin_required") {
+      row.status.append(" ", button("Open Connections to sign in", () => actions.manage(), "mini"));
+    }
+    return false;
+  };
+  ask.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    const typed = ask.value;
+    ask.value = "";
+    void connect(typed).then((ok) => {
+      pending?.(ok);
+      pending = null;
+    });
+  });
+  const expander = wireExpand(
+    row,
+    0,
+    () => actions.children(profile.id, { kind: "server" }),
+    (node) => childRow(profile.id, node, 1, actions),
+    async () => {
+      if (row.element.classList.contains("connected")) return true;
+      const ok = await connect();
+      if (ok) return true;
+      if (!askRow.hidden) return new Promise((resolve) => pending = resolve);
+      return false;
+    }
+  );
+  const bar = nodeActions(row);
+  bar.append(
+    button("Refresh", () => expander.reload(), "mini"),
+    button("Disconnect", () => {
+      void actions.disconnect(profile.id).then(() => {
+        row.element.classList.remove("connected");
+        row.childrenBox.hidden = true;
+        row.childrenBox.replaceChildren();
+        row.caret.textContent = "▸";
+        setStatus(row, "", "", 0);
+      });
+    }, "mini")
+  );
+  return row.element;
+}
+function objectBrowser(profiles, connected, actions) {
+  return el("section", { className: "browser" }, [
+    profiles.length ? el("div", { className: "tree", attrs: { role: "tree" } }, profiles.map((p) => serverRow(p, connected.includes(p.id), actions))) : el("p", { className: "muted", text: "No connections yet." }, [" ", button("Add one", () => actions.manage(), "btn link")])
+  ]);
+}
+
 // src/panel/main.ts
 var root = document.getElementById("app");
 var REQUEST_TIMEOUT = 6e4;
+var view = "browser";
+var footer = el("footer", { className: "muted small" });
 async function safely(request) {
   try {
     return await request;
@@ -353,43 +636,78 @@ async function safely(request) {
 }
 async function openExternal(url) {
   if (!orca.shell) return false;
-  const result = await orca.shell.openExternal(url);
-  return result.opened;
+  return (await orca.shell.openExternal(url)).opened;
+}
+function tabs(active) {
+  const tab = (id, label) => el("button", {
+    className: `tab${active === id ? " selected" : ""}`,
+    text: label,
+    attrs: { type: "button", role: "tab", "aria-selected": String(active === id) },
+    on: { click: () => void (id === "browser" ? renderBrowser() : renderList()) }
+  });
+  return el("nav", { className: "tabs", attrs: { role: "tablist" } }, [tab("browser", "Browser"), tab("connections", "Connections")]);
 }
 function show(...nodes) {
   root?.replaceChildren(el("h1", { text: "PostgreSQL Studio" }), ...nodes);
 }
-async function renderList() {
-  let state;
-  let profiles;
-  let ctx;
+async function updateFooter() {
   try {
-    const [s, p, auth] = await Promise.all([
-      orca.plugin.request("pg.state"),
+    const state = await orca.plugin.request("pg.state");
+    footer.textContent = `v${state.version} · ${state.connected} connected`;
+    return state;
+  } catch {
+    return null;
+  }
+}
+async function load() {
+  try {
+    const [state, profiles, auth, connected] = await Promise.all([
+      updateFooter(),
       orca.plugin.request("pg.profiles.list"),
-      orca.plugin.request("pg.auth.info")
+      orca.plugin.request("pg.auth.info"),
+      orca.plugin.request("pg.browser.connected")
     ]);
-    state = s;
-    profiles = p;
-    ctx = { keyringOk: s.keyring === "os-keyring", browserConfigured: auth.browserConfigured };
+    return { profiles, connected, ctx: { keyringOk: state?.keyring === "os-keyring", browserConfigured: auth.browserConfigured } };
   } catch {
     show(el("p", { className: "error", text: "Could not reach the plugin worker." }));
-    return;
+    return null;
   }
+}
+async function renderBrowser() {
+  view = "browser";
+  const data = await load();
+  if (!data) return;
   show(
-    connectionList(profiles, {
-      add: () => renderForm(null, ctx),
-      edit: (profile) => renderForm(profile, ctx),
+    tabs("browser"),
+    objectBrowser(data.profiles, data.connected, {
+      connect: (id, password) => safely(orca.plugin.request("pg.browser.connect", password ? { id, password } : { id }, { timeoutMs: REQUEST_TIMEOUT })),
+      disconnect: (id) => safely(orca.plugin.request("pg.browser.disconnect", { id })),
+      children: (id, ref) => safely(orca.plugin.request("pg.browser.children", { id, ref }, { timeoutMs: REQUEST_TIMEOUT })),
+      manage: () => void renderList()
+    }),
+    footer
+  );
+}
+async function renderList() {
+  view = "connections";
+  const data = await load();
+  if (!data) return;
+  show(
+    tabs("connections"),
+    connectionList(data.profiles, {
+      add: () => renderForm(null, data.ctx),
+      edit: (profile) => renderForm(profile, data.ctx),
       remove: (id) => safely(orca.plugin.request("pg.profiles.delete", { id })),
       test: (id, password) => safely(orca.plugin.request("pg.profiles.test", password ? { id, password } : { id }, { timeoutMs: REQUEST_TIMEOUT })),
       signIn: (id) => safely(orca.plugin.request("pg.auth.signIn", { id }, { timeoutMs: REQUEST_TIMEOUT })),
       openExternal,
       signOut: () => safely(orca.plugin.request("pg.auth.signOut"))
     }),
-    el("footer", { className: "muted small", text: `v${state.version} · ${state.connected} connected` })
+    footer
   );
 }
 function renderForm(existing, ctx) {
+  view = "form";
   show(
     profileForm(existing, ctx, {
       save: (profile, password) => safely(orca.plugin.request("pg.profiles.save", password === void 0 ? { profile } : { profile, password })),
@@ -398,8 +716,13 @@ function renderForm(existing, ctx) {
     })
   );
 }
-orca.plugin.on("pg.changed", () => {
-  if (!root?.querySelector(".form")) void renderList();
+orca.plugin.on("pg.changed", ({ reason }) => {
+  if (reason === "connections") {
+    void updateFooter();
+    return;
+  }
+  if (view === "browser") void renderBrowser();
+  else if (view === "connections") void renderList();
 });
 orca.plugin.on("pg.signin", (event) => signInListeners.get(event.profileId)?.(event.ok, event.message));
-void renderList();
+void renderBrowser();
