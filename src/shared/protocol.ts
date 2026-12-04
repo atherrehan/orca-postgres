@@ -65,6 +65,49 @@ export type SaveProfileInput = { profile: ProfileDraft; password?: string | null
 /** Test a saved profile by id, or an unsaved draft; `password` is used once and never stored. */
 export type TestProfileInput = { id?: string; draft?: ProfileDraft; password?: string }
 
+export const FOLDERS = ['tables', 'views', 'matviews', 'foreign', 'functions', 'sequences'] as const
+export type FolderKind = (typeof FOLDERS)[number]
+export const REL_FOLDERS = ['columns', 'indexes', 'constraints'] as const
+export type RelFolderKind = (typeof REL_FOLDERS)[number]
+export type RelationKind = 'table' | 'partitioned' | 'view' | 'matview' | 'foreign'
+
+/** Where a tree node sits. The worker validates every field before it reaches a catalog query. */
+export type NodeRef =
+  | { kind: 'server' }
+  | { kind: 'database'; db: string }
+  | { kind: 'schema'; db: string; schema: string }
+  | { kind: 'folder'; db: string; schema: string; folder: FolderKind }
+  | { kind: 'relation'; db: string; schema: string; name: string; relkind: RelationKind }
+  | { kind: 'relfolder'; db: string; schema: string; name: string; folder: RelFolderKind }
+
+export type NodeIcon =
+  | 'database'
+  | 'schema'
+  | 'folder'
+  | 'table'
+  | 'view'
+  | 'matview'
+  | 'foreign'
+  | 'function'
+  | 'sequence'
+  | 'column'
+  | 'key'
+  | 'index'
+  | 'constraint'
+
+export type TreeNode = {
+  label: string
+  icon: NodeIcon
+  /** Muted text after the label: a type, a row estimate, a count. */
+  detail?: string
+  /** Present when the node can be expanded. */
+  ref?: NodeRef
+  /** Quoted, qualified name for "Copy name". */
+  qualified?: string
+}
+
+export type TreeChildren = { nodes: TreeNode[]; truncated: boolean }
+
 declare module 'orca' {
   interface PluginRequests {
     'pg.state': { output: StudioState }
@@ -78,6 +121,14 @@ declare module 'orca' {
     'pg.auth.signOut': { output: Result<null> }
     /** Which Entra options are configured (no secrets). */
     'pg.auth.info': { output: { browserConfigured: boolean; tenant: string } }
+    /** Opens the object browser's connection for a profile (password used for this session only). */
+    'pg.browser.connect': { input: { id: string; password?: string }; output: Result<{ serverVersion: string }> }
+    /** Closes every connection the plugin holds for a profile. */
+    'pg.browser.disconnect': { input: { id: string }; output: Result<null> }
+    /** Profiles with an open object-browser connection. */
+    'pg.browser.connected': { output: string[] }
+    /** Children of a tree node. */
+    'pg.browser.children': { input: { id: string; ref: NodeRef }; output: Result<TreeChildren> }
   }
   interface PluginPanelEvents {
     /** Something changed (connections, profiles); panels and editors reload what they show. */

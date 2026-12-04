@@ -19,8 +19,8 @@ var __commonJS = (cb, mod) => function __require2() {
   }
 };
 var __export = (target, all) => {
-  for (var name3 in all)
-    __defProp(target, name3, { get: all[name3], enumerable: true });
+  for (var name4 in all)
+    __defProp(target, name4, { get: all[name4], enumerable: true });
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
@@ -887,8 +887,8 @@ var require_TokenExpiredError = __commonJS({
 // node_modules/ms/index.js
 var require_ms = __commonJS({
   "node_modules/ms/index.js"(exports, module) {
-    var s = 1e3;
-    var m = s * 60;
+    var s2 = 1e3;
+    var m = s2 * 60;
     var h = m * 60;
     var d2 = h * 24;
     var w = d2 * 7;
@@ -950,7 +950,7 @@ var require_ms = __commonJS({
         case "secs":
         case "sec":
         case "s":
-          return n * s;
+          return n * s2;
         case "milliseconds":
         case "millisecond":
         case "msecs":
@@ -972,8 +972,8 @@ var require_ms = __commonJS({
       if (msAbs >= m) {
         return Math.round(ms / m) + "m";
       }
-      if (msAbs >= s) {
-        return Math.round(ms / s) + "s";
+      if (msAbs >= s2) {
+        return Math.round(ms / s2) + "s";
       }
       return ms + "ms";
     }
@@ -988,14 +988,14 @@ var require_ms = __commonJS({
       if (msAbs >= m) {
         return plural(ms, msAbs, m, "minute");
       }
-      if (msAbs >= s) {
-        return plural(ms, msAbs, s, "second");
+      if (msAbs >= s2) {
+        return plural(ms, msAbs, s2, "second");
       }
       return ms + " ms";
     }
-    function plural(ms, msAbs, n, name3) {
+    function plural(ms, msAbs, n, name4) {
       var isPlural = msAbs >= n * 1.5;
-      return Math.round(ms / n) + " " + name3 + (isPlural ? "s" : "");
+      return Math.round(ms / n) + " " + name4 + (isPlural ? "s" : "");
     }
   }
 });
@@ -1120,11 +1120,11 @@ var require_re = __commonJS({
       }
       return value2;
     };
-    var createToken = (name3, value2, isGlobal) => {
+    var createToken = (name4, value2, isGlobal) => {
       const safe = makeSafeRegex(value2);
       const index = R2++;
-      debug(name3, index, value2);
-      t[name3] = index;
+      debug(name4, index, value2);
+      t[name4] = index;
       src[index] = value2;
       safeSrc[index] = safe;
       re[index] = new RegExp(value2, isGlobal ? "g" : void 0);
@@ -1556,8 +1556,8 @@ var require_clean = __commonJS({
     "use strict";
     var parse3 = require_parse();
     var clean = (version3, options) => {
-      const s = parse3(version3.trim().replace(/^[=v]+/, ""), options);
-      return s ? s.version : null;
+      const s2 = parse3(version3.trim().replace(/^[=v]+/, ""), options);
+      return s2 ? s2.version : null;
     };
     module.exports = clean;
   }
@@ -4548,7 +4548,7 @@ function Types(options = {}) {
       "select t.oid::int, t.typarray::int as array, t.typdelim as delimiter, t.typname as name, n.nspname as schema, pg_catalog.pg_type_is_visible(t.oid) as visible from pg_catalog.pg_type t join pg_catalog.pg_namespace n on n.oid = t.typnamespace where t.typname in (" + list + ")"
     ), missing = [];
     wanted.forEach((x) => {
-      const [schema, name3] = x.includes(".") ? x.split(".") : [null, x], row = rows.find((r) => r.name === name3 && (schema ? r.schema === schema : r.visible));
+      const [schema, name4] = x.includes(".") ? x.split(".") : [null, x], row = rows.find((r) => r.name === name4 && (schema ? r.schema === schema : r.visible));
       row ? (oids[x] = row.oid, row.array && !(row.array in elements) && (elements[row.array] = [row.oid, row.delimiter])) : missing.push(x);
     });
     if (missing.length) {
@@ -4588,17 +4588,17 @@ function parseArray(x, parse3, delimiter = ",") {
       if (x[i] === "{") {
         xs.push(level());
       } else if (x[i] === '"') {
-        let s = "";
+        let s2 = "";
         for (i++; x[i] !== '"'; i++)
-          s += x[i] === "\\" ? x[++i] : x[i];
+          s2 += x[i] === "\\" ? x[++i] : x[i];
         i++;
-        xs.push(parse3 ? parse3(s) : s);
+        xs.push(parse3 ? parse3(s2) : s2);
       } else {
         const start2 = i;
         while (x[i] !== delimiter && x[i] !== "}")
           i++;
-        const s = x.slice(start2, i);
-        xs.push(s === "NULL" ? null : parse3 ? parse3(s) : s);
+        const s2 = x.slice(start2, i);
+        xs.push(s2 === "NULL" ? null : parse3 ? parse3(s2) : s2);
       }
       x[i] === delimiter && i++;
     }
@@ -4998,9 +4998,9 @@ function insert_into(words, sql, i) {
   const target = words.length === 1 || words.length === 3 && words[1] === "as";
   return target && previous(sql, i) === "insert";
 }
-function valuesBuilder(first, columns2, o) {
+function valuesBuilder(first, columns3, o) {
   return first.map(
-    (row) => "(" + columns2.map((x) => part("values", row[x], o)).join(",") + ")"
+    (row) => "(" + columns3.map((x) => part("values", row[x], o)).join(",") + ")"
   ).join(",");
 }
 function isRow(x) {
@@ -5104,16 +5104,16 @@ function finish(t, context4, error2, result) {
   t.asyncStart.publish(context4);
   t.asyncEnd.publish(context4);
 }
-function tracing(name3) {
+function tracing(name4) {
   try {
-    return typeof dc.tracingChannel === "function" ? dc.tracingChannel(name3) : null;
+    return typeof dc.tracingChannel === "function" ? dc.tracingChannel(name4) : null;
   } catch (error2) {
     return null;
   }
 }
-function plain2(name3) {
+function plain2(name4) {
   try {
-    return dc.channel(name3);
+    return dc.channel(name4);
   } catch (error2) {
     return null;
   }
@@ -5578,8 +5578,8 @@ var password = (w, x) => w.type(p).str(x).end();
 var saslResponse = (w, x) => w.type(p).bytes(x).end();
 var copyData = (w, x) => w.type(d).bytes(x).end();
 var copyFail = (w, x) => w.type(f).str(x).end();
-var describe = (w, kind, name3) => w.type(D).u8(kind.charCodeAt(0)).str(name3).end();
-var close = (w, kind, name3) => w.type(C).u8(kind.charCodeAt(0)).str(name3).end();
+var describe = (w, kind, name4) => w.type(D).u8(kind.charCodeAt(0)).str(name4).end();
+var close = (w, kind, name4) => w.type(C).u8(kind.charCodeAt(0)).str(name4).end();
 var execute = (w, portal, rows = 0) => w.type(E).str(portal).i32(rows).end();
 var cancel = (w, pid, secret) => w.untyped().i32(80877102).i32(pid).i32(secret).endUntyped();
 var Sync = one(sync);
@@ -5626,14 +5626,14 @@ function unbroken(k, x) {
 function sasl(w, mechanism, initial) {
   return w.type(p).str(mechanism).i32(Buffer.byteLength(initial)).bytes(initial).end();
 }
-function parse(w, name3, text4, oids = []) {
-  w.type(P).str(name3).str(text4).u16(oids.length);
+function parse(w, name4, text4, oids = []) {
+  w.type(P).str(name4).str(text4).u16(oids.length);
   for (let j = 0; j < oids.length; j++)
     w.i32(oids[j] | 0);
   return w.end();
 }
-function bind(w, portal, name3, values2 = [], formats = [], resultFormats = []) {
-  w.type(B).str(portal).str(name3).i16(formats.length);
+function bind(w, portal, name4, values2 = [], formats = [], resultFormats = []) {
+  w.type(B).str(portal).str(name4).i16(formats.length);
   for (let j = 0; j < formats.length; j++)
     w.i16(formats[j]);
   w.u16(values2.length);
@@ -5644,8 +5644,8 @@ function bind(w, portal, name3, values2 = [], formats = [], resultFormats = []) 
     w.i16(resultFormats[j]);
   return w.end();
 }
-function run(w, portal, name3, values2, rows, flushing, formats) {
-  bind(w, portal, name3, values2, void 0, formats || void 0);
+function run(w, portal, name4, values2, rows, flushing, formats) {
+  bind(w, portal, name4, values2, void 0, formats || void 0);
   execute(w, portal, rows);
   return flushing ? flush(w) : sync(w);
 }
@@ -5798,17 +5798,17 @@ function error(x, start2, end) {
 var text = typeof Buffer.prototype.utf8Slice === "function" ? (x, start2, end) => x.utf8Slice(start2, end) : (x, start2, end) => x.toString("utf8", start2, end);
 var u32 = (x, i) => (x[i] << 24 | x[i + 1] << 16 | x[i + 2] << 8 | x[i + 3]) >>> 0;
 var u16 = (x, i) => x[i] << 8 | x[i + 1];
-var field = (name3, table, number2, type) => ({ name: name3, table, number: number2, type });
+var field = (name4, table, number2, type) => ({ name: name4, table, number: number2, type });
 function rowDescription(x, start2, end, make = field) {
-  const columns2 = new Array(x[start2 + 5] << 8 | x[start2 + 6]);
-  for (let i = start2 + 7, j = 0; j < columns2.length; j++) {
+  const columns3 = new Array(x[start2 + 5] << 8 | x[start2 + 6]);
+  for (let i = start2 + 7, j = 0; j < columns3.length; j++) {
     let zero = i;
     while (x[zero] !== 0)
       zero++;
-    columns2[j] = make(text(x, i, zero), u32(x, zero + 1), u16(x, zero + 5), u32(x, zero + 7));
+    columns3[j] = make(text(x, i, zero), u32(x, zero + 1), u16(x, zero + 5), u32(x, zero + 7));
     i = zero + 19;
   }
-  return columns2;
+  return columns3;
 }
 function parameterDescription(x, start2) {
   const oids = new Array(x.readUInt16BE(start2 + 5));
@@ -5832,13 +5832,13 @@ function commandComplete(x, start2, end) {
   const first = start2 + 5;
   let e = end - 1, count = null;
   while (true) {
-    let s = e - 1;
-    while (s >= first && x[s] >= 48 && x[s] <= 57)
-      s--;
-    if (s === e - 1 || s < first || x[s] !== 32)
+    let s2 = e - 1;
+    while (s2 >= first && x[s2] >= 48 && x[s2] <= 57)
+      s2--;
+    if (s2 === e - 1 || s2 < first || x[s2] !== 32)
       break;
-    count === null && (count = e - s > 16 ? +text(x, s + 1, e) : digits2(x, s + 1, e));
-    e = s;
+    count === null && (count = e - s2 > 16 ? +text(x, s2 + 1, e) : digits2(x, s2 + 1, e));
+    e = s2;
   }
   return { command: word(x, first, e), count };
 }
@@ -6307,9 +6307,9 @@ function endpoint(certificate) {
   }
 }
 function signature(x) {
-  const certificate = der(x, 0), tbs = der(x, certificate.body), algorithm = der(x, tbs.end), oid = der(x, algorithm.body), name3 = x[oid.start] === 6 && x.toString("hex", oid.body, oid.end);
-  if (name3 !== "2a864886f70d01010a")
-    return signatures[name3];
+  const certificate = der(x, 0), tbs = der(x, certificate.body), algorithm = der(x, tbs.end), oid = der(x, algorithm.body), name4 = x[oid.start] === 6 && x.toString("hex", oid.body, oid.end);
+  if (name4 !== "2a864886f70d01010a")
+    return signatures[name4];
   if (oid.end >= algorithm.end)
     return "sha256";
   const params = der(x, oid.end), first = params.body < params.end && der(x, params.body);
@@ -6564,10 +6564,10 @@ function Connection(ready, options, events) {
     entry.owner.fresh = null;
     if (prepared.size <= limit)
       return;
-    for (const [name3, x] of prepared) {
+    for (const [name4, x] of prepared) {
       if (x.state !== "parsing") {
-        prepared.delete(name3);
-        close(out, "S", name3);
+        prepared.delete(name4);
+        close(out, "S", name4);
         return;
       }
     }
@@ -6710,7 +6710,7 @@ function Connection(ready, options, events) {
     connection2.headSince = t;
   }
   function extended(x) {
-    const { query: query2 } = x, { built } = query2.wire, statement2 = x.statement, name3 = statement2.name, current = name3 ? prepared.get(name3) : null;
+    const { query: query2 } = x, { built } = query2.wire, statement2 = x.statement, name4 = statement2.name, current = name4 ? prepared.get(name4) : null;
     if (query2.cursorFn) {
       x.rows = query2.cursorRows;
       x.portal = transaction2() ? "c" + portals++ : "";
@@ -6729,7 +6729,7 @@ function Connection(ready, options, events) {
       x.columns = b ? b.columns : current.columns;
       x.formats = b ? b.formats : null;
       x.values = serialize(current.oids, built, current);
-      return run2(x, name3);
+      return run2(x, name4);
     }
     if (x.retried) {
       x.verify = true;
@@ -6740,10 +6740,10 @@ function Connection(ready, options, events) {
       return;
     }
     const typed = !inferred(built);
-    name3 && (x.fresh = Entry(name3, x, typed ? built.oids : null));
-    current && close(out, "S", name3);
-    parse3(x, name3, statement2.text, built.oids);
-    describe(out, "S", name3);
+    name4 && (x.fresh = Entry(name4, x, typed ? built.oids : null));
+    current && close(out, "S", name4);
+    parse3(x, name4, statement2.text, built.oids);
+    describe(out, "S", name4);
     if (!typed && !loose(x, built)) {
       flush(out);
       x.describing = true;
@@ -6751,19 +6751,19 @@ function Connection(ready, options, events) {
     }
     x.learn = true;
     x.values = typed ? serialize(built.oids, built, x.fresh || {}) : untyped(x, built);
-    run2(x, name3);
+    run2(x, name4);
   }
   function binaries(entry) {
     if (entry.binaryOf === entry.columns)
       return entry.binary;
-    const columns2 = entry.columns, formats = new Array(columns2.length);
+    const columns3 = entry.columns, formats = new Array(columns3.length);
     let binary = null;
-    for (let i = 0; i < columns2.length; i++) {
-      const decode2 = events.binary(columns2[i].type);
+    for (let i = 0; i < columns3.length; i++) {
+      const decode2 = events.binary(columns3[i].type);
       formats[i] = decode2 ? 1 : 0;
-      decode2 && ((binary || (binary = columns2.slice()))[i] = { ...columns2[i], decode: decode2 });
+      decode2 && ((binary || (binary = columns3.slice()))[i] = { ...columns3[i], decode: decode2 });
     }
-    entry.binaryOf = columns2;
+    entry.binaryOf = columns3;
     return entry.binary = binary && { columns: binary, formats };
   }
   function loose(x, built) {
@@ -6783,14 +6783,14 @@ function Connection(ready, options, events) {
     }
     return out2;
   }
-  function parse3(x, name3, text4, oids) {
-    parse(out, name3, text4, oids);
-    x.parses.push(name3);
+  function parse3(x, name4, text4, oids) {
+    parse(out, name4, text4, oids);
+    x.parses.push(name4);
   }
-  function run2(x, name3) {
+  function run2(x, name4) {
     const mark = out.length;
     try {
-      x.nosync ? (bind(out, x.portal, name3, x.values, void 0, x.formats || void 0), execute(out, x.portal, x.rows)) : run(out, x.portal, name3, x.values, x.rows, x.flushing, x.formats);
+      x.nosync ? (bind(out, x.portal, name4, x.values, void 0, x.formats || void 0), execute(out, x.portal, x.rows)) : run(out, x.portal, name4, x.values, x.rows, x.flushing, x.formats);
     } catch (error2) {
       out.truncate(mark);
       throw error2;
@@ -6836,11 +6836,11 @@ function Connection(ready, options, events) {
     x.described = true;
     if (x.halted)
       return x.own = x.halted, sync2(x, !!connection2.lease);
-    const { built } = x.query.wire, name3 = x.statement.name, params = x.params || [], columns2 = x.columns || [];
+    const { built } = x.query.wire, name4 = x.statement.name, params = x.params || [], columns3 = x.columns || [];
     try {
       if (x.verify) {
         const previous2 = x.previous;
-        if (previous2 && same2(previous2, params, columns2)) {
+        if (previous2 && same2(previous2, params, columns3)) {
           if (x.original) {
             x.own = x.original;
             return sync2(x);
@@ -6853,17 +6853,17 @@ function Connection(ready, options, events) {
         return run2(x, "");
       }
       const entry = x.entry;
-      entry && (entry.oids = params, entry.columns = columns2, learned(entry, x.statement));
+      entry && (entry.oids = params, entry.columns = columns3, learned(entry, x.statement));
       x.values = serialize(params, built, entry || {});
-      run2(x, name3);
+      run2(x, name4);
     } catch (error2) {
       x.own = error2;
       x.batch ? (parse(out, "", refused), x.parses.push(""), abort(x)) : sync2(x, !!connection2.lease);
     }
   }
-  function same2(entry, params, columns2) {
+  function same2(entry, params, columns3) {
     const a = entry.oids || [], b = entry.columns;
-    return !!b && a.length === params.length && params.every((x, i) => x === a[i]) && b.length === columns2.length && columns2.every((x, i) => x.type === b[i].type);
+    return !!b && a.length === params.length && params.every((x, i) => x === a[i]) && b.length === columns3.length && columns3.every((x, i) => x.type === b[i].type);
   }
   function describe2(statement2, oids, query2) {
     return new Promise((resolve, reject) => {
@@ -7108,8 +7108,8 @@ function Connection(ready, options, events) {
     sent[0] && fail(sent[0], Errors.notSupported(x));
   }
   function ParseComplete() {
-    const x = sent[0], name3 = x.parses.shift();
-    name3 && x.entry && x.entry.name === name3 && x.entry.owner === x && x.entry.state === "parsing" && (x.entry.state = "ready");
+    const x = sent[0], name4 = x.parses.shift();
+    name4 && x.entry && x.entry.name === name4 && x.entry.owner === x && x.entry.state === "parsing" && (x.entry.state = "ready");
   }
   function BindComplete() {
     const x = sent[0];
@@ -7132,40 +7132,40 @@ function Connection(ready, options, events) {
   function NoData() {
     received(sent[0], []);
   }
-  function received(x, columns2) {
+  function received(x, columns3) {
     if (x.kind === "simple" && x.result.command !== null) {
       x.results.push(x.result);
       x.result = new Result();
     }
-    x.columns = columns2;
-    x.result.columns = shown(x, columns2);
+    x.columns = columns3;
+    x.result.columns = shown(x, columns3);
     if (x.learn) {
       x.learn = false;
-      x.entry && x.entry.owner === x && (x.entry.columns = columns2, learned(x.entry, x.statement));
+      x.entry && x.entry.owner === x && (x.entry.columns = columns3, learned(x.entry, x.statement));
     }
     x.describing && described(x);
   }
-  function column2(name3, table, number2, type) {
+  function column2(name4, table, number2, type) {
     const parser = events.parser(type), x = {
-      name: transform.column.from ? transform.column.from(name3) : name3,
+      name: transform.column.from ? transform.column.from(name4) : name4,
       parser: parser.identity ? null : parser,
       decode: events.decoder(type, parser),
       table,
       number: number2,
       type
     };
-    transform.column.from && (x._name = name3);
+    transform.column.from && (x._name = name4);
     return x;
   }
-  function shown(x, columns2) {
-    if (!x.query || !x.query.untransformed || !columns2)
-      return columns2;
-    let plain3 = plains.get(columns2);
-    plain3 || plains.set(columns2, plain3 = transform.column.from ? columns2.map((c2) => ({ ...c2, name: c2._name })) : columns2.slice());
+  function shown(x, columns3) {
+    if (!x.query || !x.query.untransformed || !columns3)
+      return columns3;
+    let plain3 = plains.get(columns3);
+    plain3 || plains.set(columns3, plain3 = transform.column.from ? columns3.map((c2) => ({ ...c2, name: c2._name })) : columns3.slice());
     return plain3;
   }
   function DataRow(x, start2) {
-    const item = sent[0], { query: query2 } = item, raw = query2.isRaw, from = raw !== true && !query2.untransformed ? transform.value.from : null, shape = item.shaped === item.columns ? item.reader : (item.shaped = item.columns, item.reader = query2.ownParsers && raw !== true ? Parsed(shown(item, item.columns), query2.ownParsers, events.decoder) : Rows(shown(item, item.columns))), columns2 = shape.columns, fast = raw !== true && read(shape, !!raw, text2, from), n = columns2.length, result = item.result;
+    const item = sent[0], { query: query2 } = item, raw = query2.isRaw, from = raw !== true && !query2.untransformed ? transform.value.from : null, shape = item.shaped === item.columns ? item.reader : (item.shaped = item.columns, item.reader = query2.ownParsers && raw !== true ? Parsed(shown(item, item.columns), query2.ownParsers, events.decoder) : Rows(shown(item, item.columns))), columns3 = shape.columns, fast = raw !== true && read(shape, !!raw, text2, from), n = columns3.length, result = item.result;
     let row;
     if (fast) {
       row = fast(x, start2 + 7);
@@ -7173,7 +7173,7 @@ function Connection(ready, options, events) {
       row = raw ? new Array(n) : {};
       let i = start2 + 7;
       for (let j = 0; j < n; j++) {
-        const length = x[i] << 24 | x[i + 1] << 16 | x[i + 2] << 8 | x[i + 3], column3 = columns2[j];
+        const length = x[i] << 24 | x[i + 1] << 16 | x[i + 2] << 8 | x[i + 3], column3 = columns3[j];
         i += 4;
         let value2 = null;
         if (length !== -1) {
@@ -7512,7 +7512,7 @@ function Connection(ready, options, events) {
     item.stream = null;
   }
 }
-function oidOf(name3, table, number2, type) {
+function oidOf(name4, table, number2, type) {
   return type;
 }
 function copy(error2) {
@@ -7521,12 +7521,12 @@ function copy(error2) {
   ["query", "parameters", "args", "types"].forEach((k) => delete x[k]);
   return x;
 }
-function key(name3) {
-  const x = JSON.stringify(String(name3));
-  return name3 === "__proto__" ? "[" + x + "]" : x;
+function key(name4) {
+  const x = JSON.stringify(String(name4));
+  return name4 === "__proto__" ? "[" + x + "]" : x;
 }
-function own2(row, name3, value2) {
-  Object.defineProperty(row, name3, { value: value2, writable: true, enumerable: true, configurable: true });
+function own2(row, name4, value2) {
+  Object.defineProperty(row, name4, { value: value2, writable: true, enumerable: true, configurable: true });
 }
 function Exchange(kind, query2, lease, write) {
   return {
@@ -7597,34 +7597,34 @@ function Exchange(kind, query2, lease, write) {
 function dated(oid) {
   return oid === 1184 || oid === 1114 || oid === 1082;
 }
-function Entry(name3, owner, oids) {
-  return { name: name3, owner, oids, columns: null, serializers: null, binary: null, binaryOf: null, state: "parsing", version: -1 };
+function Entry(name4, owner, oids) {
+  return { name: name4, owner, oids, columns: null, serializers: null, binary: null, binaryOf: null, state: "parsing", version: -1 };
 }
-function Rows(columns2) {
-  let state = states.get(columns2);
+function Rows(columns3) {
+  let state = states.get(columns3);
   if (state === void 0) {
     state = {
-      columns: columns2,
+      columns: columns3,
       seen: 0,
       object: null,
       array: null,
       variants: null,
-      compilable: compiles && columns2.length <= 512 && !columns2.some((x) => String(x.name) === "__proto__")
+      compilable: compiles && columns3.length <= 512 && !columns3.some((x) => String(x.name) === "__proto__")
     };
-    states.set(columns2, state);
+    states.set(columns3, state);
   }
   return state;
 }
-function Parsed(columns2, parsers, decoder) {
-  const state = Rows(columns2), list = columns2.map(
+function Parsed(columns3, parsers, decoder) {
+  const state = Rows(columns3), list = columns3.map(
     typeof parsers === "function" ? (c2, i) => parsers(c2, i) || null : (c2) => c2.type in parsers ? parsers[c2.type] || null : c2.parser
   );
-  if (list.every((x, i) => x === columns2[i].parser))
+  if (list.every((x, i) => x === columns3[i].parser))
     return state;
   const variants = state.variants || (state.variants = []), found = variants.find((v) => v.list.every((x, i) => x === list[i]));
   if (found)
     return found.state;
-  const variant = { list, state: Rows(columns2.map((c2, i) => list[i] === c2.parser ? c2 : { ...c2, parser: list[i], decode: list[i] && decoder(c2.type, list[i]) })) };
+  const variant = { list, state: Rows(columns3.map((c2, i) => list[i] === c2.parser ? c2 : { ...c2, parser: list[i], decode: list[i] && decoder(c2.type, list[i]) })) };
   variants.length === variety && variants.shift();
   variants.push(variant);
   return variant.state;
@@ -7642,9 +7642,9 @@ function read(state, array, text4, from) {
     return null;
   }
 }
-function compile(columns2, array, text4, from) {
+function compile(columns3, array, text4, from) {
   const locals = [], body = ["let l = 0"], at = "x, i, i + l";
-  columns2.forEach((c2, j) => {
+  columns3.forEach((c2, j) => {
     c2.decode ? locals.push("d" + j + " = c[" + j + "].decode") : c2.parser && locals.push("p" + j + " = c[" + j + "].parser");
     const value2 = c2.decode ? "d" + j + "(" + at + ")" : c2.parser ? "p" + j + "(text(" + at + "))" : "text(" + at + ")";
     body.push(
@@ -7656,7 +7656,7 @@ function compile(columns2, array, text4, from) {
     );
   });
   body.push(
-    array ? "return [" + columns2.map((c2, j) => "v" + j).join(",") + "]" : "return {" + columns2.map((c2, j) => key(c2.name) + ":v" + j).join(",") + "}"
+    array ? "return [" + columns3.map((c2, j) => "v" + j).join(",") + "]" : "return {" + columns3.map((c2, j) => key(c2.name) + ":v" + j).join(",") + "}"
   );
   return (() => {
     throw new Error("code generation disabled");
@@ -7666,7 +7666,7 @@ function compile(columns2, array, text4, from) {
     "from",
     // eslint-disable-line
     (locals.length ? "const " + locals.join(", ") + "\n" : "") + "return function row(x, i) {\n" + body.filter(Boolean).join("\n") + "\n}"
-  )(columns2, text4, from);
+  )(columns3, text4, from);
 }
 
 // node_modules/postgres/src/pool.js
@@ -7772,7 +7772,7 @@ function Pool(options, types2) {
   }
   function describeOnly(q, built, lease2) {
     const statement2 = { name: "", text: built.text, oids: built.oids, columns: null }, run3 = (c2) => (q.connection = c2, c2.describe(statement2, built.oids, q).then(
-      ({ params, columns: columns2 }) => q.resolve({ string: built.text, types: params, name: "", columns: columns2 }),
+      ({ params, columns: columns3 }) => q.resolve({ string: built.text, types: params, name: "", columns: columns3 }),
       (error2) => q.reject(queryError(error2, q, options.debug))
     ), q.onwrite && q.onwrite());
     lease2 ? run3(lease2.connection) : place({ run: run3, q, reject: (error2) => q.reject(queryError(error2, q, options.debug)) });
@@ -8109,9 +8109,9 @@ function Pool(options, types2) {
     }, life * 1e3)));
     idle(c2);
   }
-  function event(name3, c2, extra) {
+  function event(name4, c2, extra) {
     channels.pool.publish({
-      event: name3,
+      event: name4,
       connection: c2 ? c2.id : null,
       host: c2 ? c2.host : null,
       port: c2 ? c2.port : null,
@@ -8576,7 +8576,7 @@ function Subscribe(postgres2, options) {
     return current;
   }
   function Stream3(stream) {
-    const relations = {};
+    const relations2 = {};
     let acked = 0n, received = 0n, transaction2 = null, queue = null, failed = false, stopped = false, timer = timers.setTimeout(tick, statusInterval), soon = null;
     stream.on("data", data);
     stream.on("error", (error2) => failed || report(error2));
@@ -8589,7 +8589,7 @@ function Subscribe(postgres2, options) {
     function data(x) {
       if (x[0] === 119) {
         received = max(received, x.readBigUInt64BE(9));
-        parse2(x.subarray(25), relations, sql.options.parsers, message, options.transform);
+        parse2(x.subarray(25), relations2, sql.options.parsers, message, options.transform);
       } else if (x[0] === 107) {
         received = max(received, x.readBigUInt64BE(1));
         idle() && (acked = max(acked, received));
@@ -8720,11 +8720,11 @@ function max(a, b) {
 function Time(x) {
   return new Date(Date.UTC(2e3, 0, 1) + Number(x / 1000n));
 }
-function parse2(x, relations, parsers, message, transform) {
+function parse2(x, relations2, parsers, message, transform) {
   const type = x[0];
   if (type === 82) {
     let i = 1;
-    const r = relations[x.readUInt32BE(i)] = {
+    const r = relations2[x.readUInt32BE(i)] = {
       schema: x.toString("utf8", i += 4, i = x.indexOf(0, i)) || "pg_catalog",
       table: x.toString("utf8", i + 1, i = x.indexOf(0, i + 1)),
       columns: Array(x.readUInt16BE(i += 2)),
@@ -8748,11 +8748,11 @@ function parse2(x, relations, parsers, message, transform) {
   } else if (type === 67) {
     message("commit", { lsn: x.readBigUInt64BE(2), end: x.readBigUInt64BE(10) });
   } else if (type === 73) {
-    const relation = relations[x.readUInt32BE(1)];
+    const relation = relations2[x.readUInt32BE(1)];
     message("change", tuples(x, relation.columns, 8, transform).row, { command: "insert", relation });
   } else if (type === 68) {
     let i = 1;
-    const relation = relations[x.readUInt32BE(i)];
+    const relation = relations2[x.readUInt32BE(i)];
     i += 4;
     const key2 = x[i] === 75;
     message(
@@ -8762,7 +8762,7 @@ function parse2(x, relations, parsers, message, transform) {
     );
   } else if (type === 85) {
     let i = 1;
-    const relation = relations[x.readUInt32BE(i)];
+    const relation = relations2[x.readUInt32BE(i)];
     i += 4;
     const key2 = x[i] === 75;
     const xs = key2 || x[i] === 79 ? tuples(x, relation.columns, i += 3, transform) : null;
@@ -8774,19 +8774,19 @@ function parse2(x, relations, parsers, message, transform) {
     for (let i = 0; i < count; i++) {
       message("change", null, {
         command: "truncate",
-        relation: relations[x.readUInt32BE(6 + i * 4)],
+        relation: relations2[x.readUInt32BE(6 + i * 4)],
         cascade: (flags & 1) === 1,
         restartIdentity: (flags & 2) === 2
       });
     }
   }
 }
-function tuples(x, columns2, xi, transform) {
+function tuples(x, columns3, xi, transform) {
   let type, column2, value2;
   const row = {};
-  for (let i = 0; i < columns2.length; i++) {
+  for (let i = 0; i < columns3.length; i++) {
     type = x[xi++];
-    column2 = columns2[i];
+    column2 = columns3[i];
     value2 = type === 110 ? null : type === 117 ? void 0 : column2.parser(x.toString("utf8", xi + 4, xi += 4 + x.readUInt32BE(xi)));
     value2 = transform.value.from ? transform.value.from(value2, column2) : value2;
     column2.name === "__proto__" ? own2(row, column2.name, value2) : row[column2.name] = value2;
@@ -8919,7 +8919,7 @@ function Postgres(a, b) {
     handler2.options = options;
     handler2.cancel = handler2.cancel || pool.cancel;
     const typed = (value2, type) => new Parameter(value2, type);
-    Object.entries(options.types).forEach(([name3, type]) => typed[name3] = (x) => new Parameter(x, type.to));
+    Object.entries(options.types).forEach(([name4, type]) => typed[name4] = (x) => new Parameter(x, type.to));
     Object.assign(sql2, {
       types: typed,
       typed,
@@ -9052,7 +9052,7 @@ function Postgres(a, b) {
     } finally {
       lease.release();
     }
-    async function scope(fn2, name3, inside, above = () => false, outer = () => false) {
+    async function scope(fn2, name4, inside, above = () => false, outer = () => false) {
       let uncaught, result, rolled = null, after2 = null, ending2 = false;
       if (above())
         throw rolledBack();
@@ -9066,14 +9066,14 @@ function Postgres(a, b) {
       }, { cancel: pool.cancel }));
       scoped.savepoint = savepoint;
       scoped.begin = nested;
-      scoped.rollback = () => rolled || (rolled = control(lease, name3 ? "rollback to " + identifier(name3) : "rollback").then(() => {
+      scoped.rollback = () => rolled || (rolled = control(lease, name4 ? "rollback to " + identifier(name4) : "rollback").then(() => {
       }));
       scoped.prepare = (x) => {
         if (inside)
           throw Errors.generic("NESTED_TRANSACTION_MODE", "A nested transaction can not be prepared, only the outermost one");
         prepare = x.replace(/[^a-z0-9$\-_. ]/gi, "");
       };
-      name3 && await control(lease, "savepoint " + identifier(name3));
+      name4 && await control(lease, "savepoint " + identifier(name4));
       try {
         result = await new Promise((resolve, reject) => {
           const x = fn2(scoped);
@@ -9085,19 +9085,19 @@ function Postgres(a, b) {
           throw lease.error || lease.connection.closed;
       } catch (error2) {
         ending2 = true;
-        context4 && !name3 && (context4.outcome = "rollback");
+        context4 && !name4 && (context4.outcome = "rollback");
         stopped() ? rolled && await rolled.catch(() => {
-        }) : lease.connection.closed || await control(lease, name3 ? "rollback to " + identifier(name3) : "rollback");
+        }) : lease.connection.closed || await control(lease, name4 ? "rollback to " + identifier(name4) : "rollback");
         throw error2 instanceof PostgresError && error2.code === "25P02" && uncaught || error2;
       }
       if (stopped()) {
         rolled && await rolled;
-        context4 && !name3 && (context4.outcome = "rollback");
+        context4 && !name4 && (context4.outcome = "rollback");
         if (after2)
           throw after2;
         return result;
       }
-      if (!name3) {
+      if (!name4) {
         ending2 = true;
         const done2 = await control(lease, prepare ? "prepare transaction '" + prepare.replace(/'/g, "''") + "'" : "commit");
         context4 && (context4.outcome = prepare ? "prepare" : done2.command === "COMMIT" ? "commit" : "rollback");
@@ -9105,11 +9105,11 @@ function Postgres(a, b) {
           throw Errors.generic("TRANSACTION_ROLLED_BACK", "The server rolled back the transaction instead of committing it");
       }
       return result;
-      function savepoint(name4, fn3) {
-        if (name4 && Array.isArray(name4.raw))
+      function savepoint(name5, fn3) {
+        if (name5 && Array.isArray(name5.raw))
           return savepoint((sql2) => sql2.apply(sql2, arguments));
-        arguments.length === 1 && (fn3 = name4, name4 = null);
-        return scope(fn3, "s" + savepoints++ + (name4 ? "_" + name4 : ""), false, stopped, over);
+        arguments.length === 1 && (fn3 = name5, name5 = null);
+        return scope(fn3, "s" + savepoints++ + (name5 ? "_" + name5 : ""), false, stopped, over);
       }
       async function nested(inner, fn3) {
         !fn3 && (fn3 = inner, inner = "");
@@ -9168,29 +9168,29 @@ function Listen(options) {
         open2 = false;
         if (closing)
           return;
-        channels2.forEach((channel, name3) => relisten(channel, name3));
+        channels2.forEach((channel, name4) => relisten(channel, name4));
       },
       onnotify(channel, payload) {
         channels2.has(channel) && [...channels2.get(channel).listeners].forEach((l) => l.fn(payload));
       }
     }));
   }
-  function relisten(channel, name3, retries = 0) {
+  function relisten(channel, name4, retries = 0) {
     channel.timer = null;
-    channel.result = start2(name3);
+    channel.result = start2(name4);
     channel.result.then((result) => {
       open2 = true;
-      if (!channels2.has(name3))
-        return sql`unlisten ${sql.identifier(name3)}`.catch(() => {
+      if (!channels2.has(name4))
+        return sql`unlisten ${sql.identifier(name4)}`.catch(() => {
         });
       Object.assign(channel.state, result.state);
       channel.listeners.forEach((l) => l.onlisten && l.onlisten());
     }, () => {
-      if (closing || channels2.get(name3) !== channel)
+      if (closing || channels2.get(name4) !== channel)
         return;
       retries++;
       const seconds = typeof options.backoff === "function" ? options.backoff(retries) : options.backoff;
-      channel.timer = options.timers.setTimeout(() => !closing && channels2.get(name3) === channel && relisten(channel, name3, retries), seconds * 1e3);
+      channel.timer = options.timers.setTimeout(() => !closing && channels2.get(name4) === channel && relisten(channel, name4, retries), seconds * 1e3);
     });
   }
   function hold() {
@@ -9200,15 +9200,15 @@ function Listen(options) {
   function release() {
     alive && (clearInterval(alive), alive = null);
   }
-  function start2(name3) {
+  function start2(name4) {
     const x = connection2();
-    return x`listen ${x.identifier(name3)}`;
+    return x`listen ${x.identifier(name4)}`;
   }
-  async function listen(name3, fn, onlisten) {
+  async function listen(name4, fn, onlisten) {
     const listener = { fn, onlisten };
-    if (!channels2.has(name3))
-      channels2.set(name3, { listeners: /* @__PURE__ */ new Set(), result: start2(name3), state: {} });
-    const channel = channels2.get(name3);
+    if (!channels2.has(name4))
+      channels2.set(name4, { listeners: /* @__PURE__ */ new Set(), result: start2(name4), state: {} });
+    const channel = channels2.get(name4);
     channel.listeners.add(listener);
     hold();
     let result;
@@ -9216,7 +9216,7 @@ function Listen(options) {
       result = await channel.result;
     } catch (error2) {
       channel.listeners.delete(listener);
-      channel.listeners.size || channels2.delete(name3);
+      channel.listeners.size || channels2.delete(name4);
       channels2.size || release();
       throw error2;
     }
@@ -9227,15 +9227,15 @@ function Listen(options) {
     async function unlisten() {
       if (!channel.listeners.delete(listener) || channel.listeners.size)
         return;
-      if (channels2.get(name3) === channel) {
-        channels2.delete(name3);
+      if (channels2.get(name4) === channel) {
+        channels2.delete(name4);
         channel.timer && options.timers.clearTimeout(channel.timer);
       }
       channels2.size || release();
       const x = sql;
       if (closing || !x || !open2)
         return;
-      await x`unlisten ${x.identifier(name3)}`.catch(() => {
+      await x`unlisten ${x.identifier(name4)}`.catch(() => {
       });
     }
   }
@@ -10253,12 +10253,12 @@ function tenantIdMatchesHomeTenant(tenantId, homeAccountId) {
 }
 function buildTenantProfile(homeAccountId, localAccountId, tenantId, nativeAccountId, idTokenClaims) {
   if (idTokenClaims) {
-    const { oid, sub, tid, name: name3, tfp, acr, preferred_username, upn, login_hint } = idTokenClaims;
+    const { oid, sub, tid, name: name4, tfp, acr, preferred_username, upn, login_hint } = idTokenClaims;
     const tenantId2 = tid || tfp || acr || "";
     return {
       tenantId: tenantId2,
       localAccountId: oid || sub || "",
-      name: name3,
+      name: name4,
       username: preferred_username || upn || "",
       loginHint: login_hint,
       isHomeTenant: tenantIdMatchesHomeTenant(tenantId2, homeAccountId),
@@ -10491,15 +10491,15 @@ function normalizeResponseHeaders(headers) {
   if (normalizedHeaderRecords.has(headers)) {
     return headers;
   }
-  const normalized = Object.fromEntries(Object.entries(headers).map(([name3, value2]) => [
-    name3.toLowerCase(),
+  const normalized = Object.fromEntries(Object.entries(headers).map(([name4, value2]) => [
+    name4.toLowerCase(),
     value2
   ]));
   normalizedHeaderRecords.add(normalized);
   return normalized;
 }
-function getResponseHeader(headers, name3) {
-  const key2 = name3.toLowerCase();
+function getResponseHeader(headers, name4) {
+  const key2 = name4.toLowerCase();
   if (Object.prototype.hasOwnProperty.call(headers, key2)) {
     return headers[key2];
   }
@@ -10610,7 +10610,7 @@ var StringUtils = class {
   static queryStringToObject(query2) {
     const obj = {};
     const params = query2.split("&");
-    const decode2 = (s) => decodeURIComponent(s.replace(/\+/g, " "));
+    const decode2 = (s2) => decodeURIComponent(s2.replace(/\+/g, " "));
     params.forEach((pair) => {
       if (pair.trim()) {
         const [key2, value2] = pair.split(/=(.+)/g, 2);
@@ -13861,8 +13861,8 @@ var CacheManager = class {
    * @param name
    * @returns true if the downcased name properties are present and match in the filter and the entity
    */
-  matchName(claims, name3) {
-    return !!(name3.toLowerCase() === claims.name?.toLowerCase());
+  matchName(claims, name4) {
+    return !!(name4.toLowerCase() === claims.name?.toLowerCase());
   }
   /**
    * helper to match usernames
@@ -19342,6 +19342,8 @@ function toPublicError(error2) {
 var VERSION = "0.1.0";
 var TLS_MODES = ["verify-full", "verify-ca", "disable"];
 var COLORS = ["none", "blue", "green", "orange", "red", "purple"];
+var FOLDERS = ["tables", "views", "matviews", "foreign", "functions", "sequences"];
+var REL_FOLDERS = ["columns", "indexes", "constraints"];
 
 // src/worker/auth/azcli.ts
 import { execFile } from "node:child_process";
@@ -19438,8 +19440,8 @@ var TokenService = class {
     this.#now = options.now ?? Date.now;
   }
   async entraSettings() {
-    const s = await this.#settings().catch(() => ({}));
-    return { clientId: validClientId(s.entraClientId), tenant: validTenant(s.entraTenant) ?? "organizations" };
+    const s2 = await this.#settings().catch(() => ({}));
+    return { clientId: validClientId(s2.entraClientId), tenant: validTenant(s2.entraTenant) ?? "organizations" };
   }
   #key(profile, scope, tenant) {
     const auth2 = profile.auth;
@@ -19596,6 +19598,312 @@ var BrowserAuth = class {
   }
 };
 
+// src/shared/sql.ts
+function quoteIdent(name4) {
+  return `"${name4.replace(/\u0000/g, "").replace(/"/g, '""')}"`;
+}
+function ident(name4) {
+  return /^[a-z_][a-z0-9_$]*$/.test(name4) && !RESERVED.has(name4) ? name4 : quoteIdent(name4);
+}
+function qualified(schema, name4) {
+  return `${ident(schema)}.${ident(name4)}`;
+}
+var RESERVED = /* @__PURE__ */ new Set([
+  "all",
+  "analyse",
+  "analyze",
+  "and",
+  "any",
+  "array",
+  "as",
+  "asc",
+  "asymmetric",
+  "both",
+  "case",
+  "cast",
+  "check",
+  "collate",
+  "column",
+  "constraint",
+  "create",
+  "current_catalog",
+  "current_date",
+  "current_role",
+  "current_time",
+  "current_timestamp",
+  "current_user",
+  "default",
+  "deferrable",
+  "desc",
+  "distinct",
+  "do",
+  "else",
+  "end",
+  "except",
+  "false",
+  "fetch",
+  "for",
+  "foreign",
+  "from",
+  "grant",
+  "group",
+  "having",
+  "in",
+  "initially",
+  "intersect",
+  "into",
+  "lateral",
+  "leading",
+  "limit",
+  "localtime",
+  "localtimestamp",
+  "not",
+  "null",
+  "offset",
+  "on",
+  "only",
+  "or",
+  "order",
+  "placing",
+  "primary",
+  "references",
+  "returning",
+  "select",
+  "session_user",
+  "some",
+  "symmetric",
+  "system_user",
+  "table",
+  "then",
+  "to",
+  "trailing",
+  "true",
+  "union",
+  "unique",
+  "user",
+  "using",
+  "variadic",
+  "when",
+  "where",
+  "window",
+  "with"
+]);
+
+// src/worker/db/catalog.ts
+var MAX_ITEMS = 2e3;
+var s = (v) => v === null || v === void 0 ? "" : String(v);
+function name3(value2, field2) {
+  if (typeof value2 !== "string" || value2 === "" || value2.length > 128 || value2.includes("\0")) {
+    throw new StudioError("invalid_profile", { field: `ref.${field2}` });
+  }
+  return value2;
+}
+function validateRef(input) {
+  if (input === null || typeof input !== "object") throw new StudioError("invalid_profile", { field: "ref" });
+  const r = input;
+  switch (r.kind) {
+    case "server":
+      return { kind: "server" };
+    case "database":
+      return { kind: "database", db: name3(r.db, "db") };
+    case "schema":
+      return { kind: "schema", db: name3(r.db, "db"), schema: name3(r.schema, "schema") };
+    case "folder":
+      if (!FOLDERS.includes(r.folder)) throw new StudioError("invalid_profile", { field: "ref.folder" });
+      return { kind: "folder", db: name3(r.db, "db"), schema: name3(r.schema, "schema"), folder: r.folder };
+    case "relation":
+      if (!["table", "partitioned", "view", "matview", "foreign"].includes(String(r.relkind))) {
+        throw new StudioError("invalid_profile", { field: "ref.relkind" });
+      }
+      return { kind: "relation", db: name3(r.db, "db"), schema: name3(r.schema, "schema"), name: name3(r.name, "name"), relkind: r.relkind };
+    case "relfolder":
+      if (!REL_FOLDERS.includes(r.folder)) throw new StudioError("invalid_profile", { field: "ref.folder" });
+      return { kind: "relfolder", db: name3(r.db, "db"), schema: name3(r.schema, "schema"), name: name3(r.name, "name"), folder: r.folder };
+    default:
+      throw new StudioError("invalid_profile", { field: "ref.kind" });
+  }
+}
+function databaseOf(ref) {
+  return ref.kind === "server" ? null : ref.db;
+}
+function capped(rows, map) {
+  const truncated = rows.length > MAX_ITEMS;
+  return { nodes: rows.slice(0, MAX_ITEMS).map(map), truncated };
+}
+var RELKIND = { r: "table", p: "partitioned", v: "view", m: "matview", f: "foreign" };
+var estimate = (n) => {
+  const v = Number(n);
+  return Number.isFinite(v) && v >= 0 ? `~${v.toLocaleString("en-US")} rows` : void 0;
+};
+async function databases(sql) {
+  const rows = await sql`
+    select datname from pg_database
+    where not datistemplate and datallowconn
+    order by datname limit ${MAX_ITEMS + 1}`;
+  return capped(rows, (r) => ({ label: s(r.datname), icon: "database", ref: { kind: "database", db: s(r.datname) } }));
+}
+async function schemas(sql, db) {
+  const rows = await sql`
+    select nspname from pg_namespace
+    where nspname <> 'information_schema' and nspname not like 'pg\\_%'
+    order by nspname limit ${MAX_ITEMS + 1}`;
+  return capped(rows, (r) => ({ label: s(r.nspname), icon: "schema", ref: { kind: "schema", db, schema: s(r.nspname) } }));
+}
+async function folders(sql, db, schema) {
+  const [counts] = await sql`
+    select
+      count(*) filter (where c.relkind in ('r', 'p')) as tables,
+      count(*) filter (where c.relkind = 'v') as views,
+      count(*) filter (where c.relkind = 'm') as matviews,
+      count(*) filter (where c.relkind = 'f') as "foreign",
+      count(*) filter (where c.relkind = 'S') as sequences,
+      (select count(*) from pg_proc p join pg_namespace pn on pn.oid = p.pronamespace where pn.nspname = ${schema}) as functions
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = ${schema} and not c.relispartition`;
+  const labels = {
+    tables: "Tables",
+    views: "Views",
+    matviews: "Materialized Views",
+    foreign: "Foreign Tables",
+    functions: "Functions",
+    sequences: "Sequences"
+  };
+  const nodes = [];
+  for (const folder of FOLDERS) {
+    const count = Number(counts?.[folder] ?? 0);
+    if (count === 0 && (folder === "foreign" || folder === "matviews")) continue;
+    nodes.push({ label: labels[folder], icon: "folder", detail: String(count), ref: { kind: "folder", db, schema, folder } });
+  }
+  return { nodes, truncated: false };
+}
+async function relations(sql, db, schema, kinds) {
+  const [k1 = "", k2 = ""] = kinds;
+  const rows = await sql`
+    select c.relname, c.relkind::text as relkind, c.reltuples::bigint::text as estimate
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = ${schema} and (c.relkind::text = ${k1} or c.relkind::text = ${k2}) and not c.relispartition
+    order by c.relname limit ${MAX_ITEMS + 1}`;
+  return capped(rows, (r) => {
+    const relkind = RELKIND[s(r.relkind)] ?? "table";
+    const icon = relkind === "partitioned" ? "table" : relkind;
+    const node2 = {
+      label: s(r.relname),
+      icon,
+      ref: { kind: "relation", db, schema, name: s(r.relname), relkind },
+      qualified: qualified(schema, s(r.relname))
+    };
+    const detail = relkind === "partitioned" ? "partitioned" : relkind === "table" ? estimate(r.estimate) : void 0;
+    if (detail) node2.detail = detail;
+    return node2;
+  });
+}
+async function functions(sql, schema) {
+  const rows = await sql`
+    select p.proname, pg_get_function_identity_arguments(p.oid) as args, p.prokind::text as prokind
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = ${schema}
+    order by p.proname, args limit ${MAX_ITEMS + 1}`;
+  return capped(rows, (r) => ({
+    label: `${s(r.proname)}(${s(r.args)})`,
+    icon: "function",
+    detail: s(r.prokind) === "p" ? "procedure" : s(r.prokind) === "a" ? "aggregate" : void 0,
+    qualified: qualified(schema, s(r.proname))
+  }));
+}
+async function sequences(sql, schema) {
+  const rows = await sql`
+    select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = ${schema} and c.relkind = 'S'
+    order by c.relname limit ${MAX_ITEMS + 1}`;
+  return capped(rows, (r) => ({ label: s(r.relname), icon: "sequence", qualified: qualified(schema, s(r.relname)) }));
+}
+function relationFolders(ref) {
+  const kinds = ref.relkind === "view" || ref.relkind === "foreign" ? ["columns"] : REL_FOLDERS;
+  const labels = { columns: "Columns", indexes: "Indexes", constraints: "Constraints" };
+  return {
+    nodes: kinds.map((folder) => ({
+      label: labels[folder],
+      icon: "folder",
+      ref: { kind: "relfolder", db: ref.db, schema: ref.schema, name: ref.name, folder }
+    })),
+    truncated: false
+  };
+}
+async function columns2(sql, schema, relation) {
+  const rows = await sql`
+    with rel as (
+      select c.oid from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = ${schema} and c.relname = ${relation}
+    )
+    select a.attname, format_type(a.atttypid, a.atttypmod) as type, a.attnotnull,
+      exists (
+        select 1 from pg_index i
+        where i.indrelid = a.attrelid and i.indisprimary and a.attnum = any(i.indkey)
+      ) as pk
+    from pg_attribute a join rel on rel.oid = a.attrelid
+    where a.attnum > 0 and not a.attisdropped
+    order by a.attnum limit ${MAX_ITEMS + 1}`;
+  return capped(rows, (r) => ({
+    label: s(r.attname),
+    icon: r.pk ? "key" : "column",
+    detail: `${s(r.type)}${r.attnotnull ? " not null" : ""}${r.pk ? " · PK" : ""}`
+  }));
+}
+async function indexes(sql, schema, relation) {
+  const rows = await sql`
+    with rel as (
+      select c.oid from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = ${schema} and c.relname = ${relation}
+    )
+    select ic.relname, ix.indisprimary, ix.indisunique, pg_get_indexdef(ix.indexrelid) as def
+    from pg_index ix join rel on rel.oid = ix.indrelid join pg_class ic on ic.oid = ix.indexrelid
+    order by ic.relname limit ${MAX_ITEMS + 1}`;
+  return capped(rows, (r) => ({
+    label: s(r.relname),
+    icon: "index",
+    detail: r.indisprimary ? "primary" : r.indisunique ? "unique" : s(r.def).match(/USING (\w+)/)?.[1] ?? ""
+  }));
+}
+async function constraints(sql, schema, relation) {
+  const rows = await sql`
+    with rel as (
+      select c.oid from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = ${schema} and c.relname = ${relation}
+    )
+    select co.conname, co.contype::text as contype, pg_get_constraintdef(co.oid) as def
+    from pg_constraint co join rel on rel.oid = co.conrelid
+    order by co.conname limit ${MAX_ITEMS + 1}`;
+  const types2 = { p: "primary key", f: "foreign key", u: "unique", c: "check", x: "exclusion", n: "not null" };
+  return capped(rows, (r) => ({
+    label: s(r.conname),
+    icon: "constraint",
+    detail: `${types2[s(r.contype)] ?? s(r.contype)} · ${s(r.def).slice(0, 120)}`
+  }));
+}
+async function children(sql, ref) {
+  switch (ref.kind) {
+    case "server":
+      return databases(sql);
+    case "database":
+      return schemas(sql, ref.db);
+    case "schema":
+      return folders(sql, ref.db, ref.schema);
+    case "folder":
+      if (ref.folder === "tables") return relations(sql, ref.db, ref.schema, ["r", "p"]);
+      if (ref.folder === "views") return relations(sql, ref.db, ref.schema, ["v"]);
+      if (ref.folder === "matviews") return relations(sql, ref.db, ref.schema, ["m"]);
+      if (ref.folder === "foreign") return relations(sql, ref.db, ref.schema, ["f"]);
+      if (ref.folder === "functions") return functions(sql, ref.schema);
+      return sequences(sql, ref.schema);
+    case "relation":
+      return relationFolders(ref);
+    case "relfolder":
+      if (ref.folder === "columns") return columns2(sql, ref.schema, ref.name);
+      if (ref.folder === "indexes") return indexes(sql, ref.schema, ref.name);
+      return constraints(sql, ref.schema, ref.name);
+  }
+}
+
 // src/worker/db/connect.ts
 var APPLICATION_NAME = "PostgreSQL Studio";
 function tlsOption(profile) {
@@ -19654,8 +19962,8 @@ async function testConnection(driver, profile, password2) {
     const [row] = await sql`select version() as v, current_user as u, current_database() as d`;
     let tls3 = null;
     try {
-      const [s] = await sql`select ssl, version, cipher from pg_stat_ssl where pid = pg_backend_pid()`;
-      if (s?.ssl) tls3 = { version: String(s.version), cipher: String(s.cipher) };
+      const [s2] = await sql`select ssl, version, cipher from pg_stat_ssl where pid = pg_backend_pid()`;
+      if (s2?.ssl) tls3 = { version: String(s2.version), cipher: String(s2.cipher) };
     } catch {
     }
     return {
@@ -19672,6 +19980,76 @@ async function testConnection(driver, profile, password2) {
     });
   }
 }
+
+// src/worker/db/pools.ts
+var Pools = class {
+  #driver;
+  #onChange;
+  #max;
+  #pools = /* @__PURE__ */ new Map();
+  constructor(driver, onChange, max2 = 8) {
+    this.#driver = driver;
+    this.#onChange = onChange;
+    this.#max = max2;
+  }
+  get count() {
+    return this.#pools.size;
+  }
+  profiles() {
+    return [...new Set([...this.#pools.values()].map((e) => e.profileId))];
+  }
+  has(profileId) {
+    return [...this.#pools.values()].some((e) => e.profileId === profileId);
+  }
+  /** The pool for a profile and database, opened on first use (and checked with a round trip). */
+  async get(profile, database, password2) {
+    const key2 = `${profile.id}\0${database}`;
+    const existing = this.#pools.get(key2);
+    if (existing) {
+      existing.lastUsed = Date.now();
+      return existing.sql;
+    }
+    const sql = this.#driver(connectionOptions({ ...profile, database }, password2, 2));
+    try {
+      await sql`select 1`;
+    } catch (error2) {
+      await sql.end({ timeout: 1 }).catch(() => {
+      });
+      throw mapError(error2);
+    }
+    if (this.#pools.size >= this.#max) await this.#evictOldest();
+    this.#pools.set(key2, { sql, profileId: profile.id, lastUsed: Date.now() });
+    this.#onChange(this.count);
+    return sql;
+  }
+  async #evictOldest() {
+    let oldest = null;
+    for (const item of this.#pools) if (!oldest || item[1].lastUsed < oldest[1].lastUsed) oldest = item;
+    if (!oldest) return;
+    this.#pools.delete(oldest[0]);
+    await oldest[1].sql.end({ timeout: 2 }).catch(() => {
+    });
+  }
+  async closeProfile(profileId) {
+    const closing = [];
+    for (const [key2, entry] of this.#pools) {
+      if (entry.profileId === profileId) {
+        this.#pools.delete(key2);
+        closing.push(entry.sql);
+      }
+    }
+    await Promise.all(closing.map((sql) => sql.end({ timeout: 2 }).catch(() => {
+    })));
+    if (closing.length) this.#onChange(this.count);
+  }
+  async closeAll() {
+    const all = [...this.#pools.values()];
+    this.#pools.clear();
+    await Promise.all(all.map((e) => e.sql.end({ timeout: 2 }).catch(() => {
+    })));
+    this.#onChange(0);
+  }
+};
 
 // src/worker/keystore.ts
 var MAX_PASSWORD = 1024;
@@ -19891,6 +20269,16 @@ function createRuntime(orca, deps = {}) {
     set: (key2, value2) => orca.storage.set(key2, value2)
   });
   const state = { connected: 0 };
+  const pools = deps.driver ? new Pools(deps.driver, (count) => {
+    state.connected = count;
+    void refreshStatusBar();
+    changed("connections");
+  }) : null;
+  const sessionPasswords = /* @__PURE__ */ new Map();
+  const closeProfile = async (id) => {
+    sessionPasswords.delete(id);
+    await pools?.closeProfile(id);
+  };
   const view2 = async (profile) => ({
     ...profile,
     hasPassword: profile.auth.kind === "password" && await keys.hasPassword(profile.id)
@@ -19935,6 +20323,7 @@ function createRuntime(orca, deps = {}) {
       if (!remember || newPassword === null || moved && typeof newPassword !== "string") {
         await keys.forgetPassword(saved.id);
       } else if (typeof newPassword === "string") await keys.savePassword(saved.id, newPassword);
+      await closeProfile(saved.id);
       changed("profiles");
       return view2(saved);
     })
@@ -19945,6 +20334,7 @@ function createRuntime(orca, deps = {}) {
       const id = typeof input?.id === "string" ? input.id : "";
       await profiles.delete(id);
       await keys.forgetPassword(id);
+      await closeProfile(id);
       changed("profiles");
       return null;
     })
@@ -19990,22 +20380,80 @@ function createRuntime(orca, deps = {}) {
     "pg.auth.signOut",
     () => settle(async () => {
       await tokens.signOut();
+      for (const p2 of await profiles.list()) {
+        if (p2.auth.kind === "entra" && p2.auth.source === "browser") await closeProfile(p2.id);
+      }
       changed("signout");
       return null;
     })
   );
+  const openPool = async (profileId, database, given) => {
+    if (!pools) throw new StudioError("internal");
+    const profile = await profiles.get(typeof profileId === "string" ? profileId : "");
+    if (typeof given === "string" && given !== "") sessionPasswords.set(profile.id, given);
+    const secret = () => passwordFor(profile, sessionPasswords.get(profile.id));
+    await secret();
+    return { profile, sql: await pools.get(profile, database ?? profile.database, secret) };
+  };
+  orca.panels.handle(
+    "pg.browser.connect",
+    (input) => settle(async () => {
+      try {
+        const { sql } = await openPool(input?.id, null, input?.password);
+        const [row] = await sql`select version() as v`;
+        return { serverVersion: String(row?.v ?? "").split(",")[0] ?? "" };
+      } catch (error2) {
+        if (error2 instanceof StudioError && error2.code === "auth_failed" && typeof input?.id === "string") {
+          sessionPasswords.delete(input.id);
+        }
+        throw error2;
+      }
+    })
+  );
+  orca.panels.handle(
+    "pg.browser.disconnect",
+    (input) => settle(async () => {
+      if (typeof input?.id === "string") await closeProfile(input.id);
+      return null;
+    })
+  );
+  orca.panels.handle("pg.browser.connected", () => pools?.profiles() ?? []);
+  orca.panels.handle(
+    "pg.browser.children",
+    (input) => settle(async () => {
+      const ref = validateRef(input?.ref);
+      const { sql } = await openPool(input?.id, databaseOf(ref));
+      try {
+        return await children(sql, ref);
+      } catch (error2) {
+        throw mapError(error2);
+      }
+    })
+  );
   void refreshStatusBar();
   orca.log(`PostgreSQL Studio worker ${VERSION} started`);
+  return {
+    async close() {
+      sessionPasswords.clear();
+      await pools?.closeAll();
+    }
+  };
 }
 
 // src/worker/main.ts
+var runtime = null;
 function activate(orca) {
-  createRuntime(orca, {
+  runtime = createRuntime(orca, {
     driver: src_default,
     msal: (config) => new PublicClientApplication(config)
   });
 }
+async function deactivate() {
+  await runtime?.close();
+  runtime = null;
+}
 export {
+  deactivate,
   activate as default,
   statusText
 };

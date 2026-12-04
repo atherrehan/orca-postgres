@@ -1,13 +1,17 @@
-// Sidebar panel: connection manager (M1–M2) and, later, the object browser (M3). The panel never sees
-// a saved password or a token; a password typed here is handed to the worker once and cleared.
+// Sidebar panel: object browser (M3) and connection manager (M1–M2). The panel never sees a saved
+// password or a token; a password typed here is handed to the worker once and cleared.
 import type { PublicError } from '../shared/errors.ts'
 import type { ProfileView, Result, StudioState } from '../shared/protocol.ts'
 import { el } from './dom.ts'
 import { profileForm, type FormContext } from './views/form.ts'
 import { connectionList, signInListeners } from './views/list.ts'
+import { objectBrowser } from './views/tree.ts'
 
 const root = document.getElementById('app')
 const REQUEST_TIMEOUT = 60_000
+type View = 'browser' | 'connections' | 'form'
+let view: View = 'browser'
+const footer = el('footer', { className: 'muted small' })
 
 async function safely<T>(request: Promise<Result<T>>): Promise<Result<T>> {
   try {
@@ -24,35 +28,75 @@ async function safely<T>(request: Promise<Result<T>>): Promise<Result<T>> {
 
 async function openExternal(url: string): Promise<boolean> {
   if (!orca.shell) return false
-  const result = await orca.shell.openExternal(url)
-  return result.opened
+  return (await orca.shell.openExternal(url)).opened
+}
+
+function tabs(active: 'browser' | 'connections'): HTMLElement {
+  const tab = (id: 'browser' | 'connections', label: string): HTMLElement =>
+    el('button', {
+      className: `tab${active === id ? ' selected' : ''}`,
+      text: label,
+      attrs: { type: 'button', role: 'tab', 'aria-selected': String(active === id) },
+      on: { click: () => void (id === 'browser' ? renderBrowser() : renderList()) }
+    })
+  return el('nav', { className: 'tabs', attrs: { role: 'tablist' } }, [tab('browser', 'Browser'), tab('connections', 'Connections')])
 }
 
 function show(...nodes: Node[]): void {
   root?.replaceChildren(el('h1', { text: 'PostgreSQL Studio' }), ...nodes)
 }
 
-async function renderList(): Promise<void> {
-  let state: StudioState
-  let profiles: ProfileView[]
-  let ctx: FormContext
+async function updateFooter(): Promise<StudioState | null> {
   try {
-    const [s, p, auth] = await Promise.all([
-      orca.plugin.request('pg.state'),
+    const state = await orca.plugin.request('pg.state')
+    footer.textContent = `v${state.version} · ${state.connected} connected`
+    return state
+  } catch {
+    return null
+  }
+}
+
+async function load(): Promise<{ profiles: ProfileView[]; ctx: FormContext; connected: string[] } | null> {
+  try {
+    const [state, profiles, auth, connected] = await Promise.all([
+      updateFooter(),
       orca.plugin.request('pg.profiles.list'),
-      orca.plugin.request('pg.auth.info')
+      orca.plugin.request('pg.auth.info'),
+      orca.plugin.request('pg.browser.connected')
     ])
-    state = s
-    profiles = p
-    ctx = { keyringOk: s.keyring === 'os-keyring', browserConfigured: auth.browserConfigured }
+    return { profiles, connected, ctx: { keyringOk: state?.keyring === 'os-keyring', browserConfigured: auth.browserConfigured } }
   } catch {
     show(el('p', { className: 'error', text: 'Could not reach the plugin worker.' }))
-    return
+    return null
   }
+}
+
+async function renderBrowser(): Promise<void> {
+  view = 'browser'
+  const data = await load()
+  if (!data) return
   show(
-    connectionList(profiles, {
-      add: () => renderForm(null, ctx),
-      edit: (profile) => renderForm(profile, ctx),
+    tabs('browser'),
+    objectBrowser(data.profiles, data.connected, {
+      connect: (id, password) =>
+        safely(orca.plugin.request('pg.browser.connect', password ? { id, password } : { id }, { timeoutMs: REQUEST_TIMEOUT })),
+      disconnect: (id) => safely(orca.plugin.request('pg.browser.disconnect', { id })),
+      children: (id, ref) => safely(orca.plugin.request('pg.browser.children', { id, ref }, { timeoutMs: REQUEST_TIMEOUT })),
+      manage: () => void renderList()
+    }),
+    footer
+  )
+}
+
+async function renderList(): Promise<void> {
+  view = 'connections'
+  const data = await load()
+  if (!data) return
+  show(
+    tabs('connections'),
+    connectionList(data.profiles, {
+      add: () => renderForm(null, data.ctx),
+      edit: (profile) => renderForm(profile, data.ctx),
       remove: (id) => safely(orca.plugin.request('pg.profiles.delete', { id })),
       test: (id, password) =>
         safely(orca.plugin.request('pg.profiles.test', password ? { id, password } : { id }, { timeoutMs: REQUEST_TIMEOUT })),
@@ -60,11 +104,12 @@ async function renderList(): Promise<void> {
       openExternal,
       signOut: () => safely(orca.plugin.request('pg.auth.signOut'))
     }),
-    el('footer', { className: 'muted small', text: `v${state.version} · ${state.connected} connected` })
+    footer
   )
 }
 
 function renderForm(existing: ProfileView | null, ctx: FormContext): void {
+  view = 'form'
   show(
     profileForm(existing, ctx, {
       save: (profile, password) =>
@@ -76,8 +121,14 @@ function renderForm(existing: ProfileView | null, ctx: FormContext): void {
   )
 }
 
-orca.plugin.on('pg.changed', () => {
-  if (!root?.querySelector('.form')) void renderList()
+orca.plugin.on('pg.changed', ({ reason }) => {
+  // Opening or closing a connection only changes the count; redrawing would collapse the tree.
+  if (reason === 'connections') {
+    void updateFooter()
+    return
+  }
+  if (view === 'browser') void renderBrowser()
+  else if (view === 'connections') void renderList()
 })
 orca.plugin.on('pg.signin', (event) => signInListeners.get(event.profileId)?.(event.ok, event.message))
-void renderList()
+void renderBrowser()

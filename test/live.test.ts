@@ -122,6 +122,36 @@ if (!live) {
     await worker.deactivate()
   })
 
+  test('live: object browser walks server → database → schema → tables → columns, then disconnects', async () => {
+    const { worker, host } = await mount()
+    const saved = await worker.request('pg.profiles.save', { profile: profile({ name: 'browse' }) as never, password: live.password })
+    assert.ok(saved.ok)
+    if (!saved.ok) return
+    const id = saved.data.id
+    assert.ok((await worker.request('pg.browser.connect', { id })).ok)
+    const ask = async (ref: unknown) => {
+      const r = await worker.request('pg.browser.children', { id, ref: ref as never })
+      assert.ok(r.ok, JSON.stringify(r))
+      return r.ok ? r.data.nodes : []
+    }
+    const dbs = await ask({ kind: 'server' })
+    assert.ok(dbs.some((n) => n.label === live.database))
+    const schemas = await ask({ kind: 'database', db: live.database })
+    assert.ok(schemas.length > 0)
+    // A throwaway schema the spike created in the test database; skip the deep walk if absent.
+    if (schemas.some((n) => n.label === 'spike')) {
+      const tables = await ask({ kind: 'folder', db: live.database, schema: 'spike', folder: 'tables' })
+      assert.ok(tables.some((n) => n.label === 'items'))
+      const cols = await ask({ kind: 'relfolder', db: live.database, schema: 'spike', name: 'items', folder: 'columns' })
+      assert.equal(cols.find((c) => c.label === 'id')?.icon, 'key')
+    }
+    assert.deepEqual(await worker.request('pg.browser.connected'), [id])
+    assert.equal((host.callsOf('statusBar.update') as { text?: string }[]).at(-1)?.text, 'PG: 1 connected')
+    await worker.request('pg.browser.disconnect', { id })
+    assert.deepEqual(await worker.request('pg.browser.connected'), [])
+    await worker.deactivate()
+  })
+
   test('live: a host that does not exist is host_not_found', async () => {
     const { worker } = await mount()
     const result = await worker.request('pg.profiles.test', { draft: profile({ host: 'no-such-host.invalid', auth: { kind: 'password', remember: false } }) as never, password: 'x' })

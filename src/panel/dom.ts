@@ -54,6 +54,24 @@ export function select<T extends string>(options: { value: T; label: string; dis
   return node
 }
 
+/** Copies through a hidden textarea: plugin frames refuse navigator.clipboard. */
+export function copyText(text: string): boolean {
+  const area = el('textarea', { attrs: { readonly: '', 'aria-hidden': 'true' } })
+  area.value = text
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.append(area)
+  area.select()
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  }
+  area.remove()
+  return ok
+}
+
 export function checkbox(label: string, checked: boolean): { row: HTMLElement; box: HTMLInputElement } {
   const box = el('input', { attrs: { type: 'checkbox' } })
   box.checked = checked
