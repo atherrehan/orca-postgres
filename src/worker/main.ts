@@ -1,31 +1,13 @@
-// The plugin's worker: the only place that will hold credentials or talk to PostgreSQL.
+// The plugin's worker: the only place that holds credentials or talks to PostgreSQL.
 // Bundled by scripts/build.mjs into dist/worker.mjs. The status bar item keeps Orca from stopping
 // this worker while the plugin is enabled, so open database sessions survive idle periods.
+// This is the only file that imports the database driver; everything else receives it.
+import postgres from 'postgres'
 import type { OrcaWorkerApi } from 'orca/worker'
-import { VERSION, type StudioState } from '../shared/protocol.ts'
+import { createRuntime } from './runtime.ts'
 
-export function statusText(connected: number): string {
-  return `PG: ${connected} connected`
-}
+export { statusText } from './runtime.ts'
 
 export default function activate(orca: OrcaWorkerApi): void {
-  const state: StudioState = { version: VERSION, connected: 0 }
-
-  const refreshStatusBar = async (): Promise<void> => {
-    try {
-      await orca.host.call('statusBar.update', {
-        id: 'connections',
-        text: statusText(state.connected),
-        tone: state.connected > 0 ? 'success' : 'neutral',
-        tooltip: `PostgreSQL Studio ${VERSION}`
-      })
-    } catch {
-      // The status bar is desktop-only; elsewhere this is a no-op.
-    }
-  }
-
-  orca.panels.handle('pg.state', () => ({ ...state }))
-
-  void refreshStatusBar()
-  orca.log(`PostgreSQL Studio worker ${VERSION} started`)
+  createRuntime(orca, { driver: postgres })
 }

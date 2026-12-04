@@ -1,0 +1,71 @@
+// Typed errors shared by worker, panel and editor. Messages are fixed text, plus — for errors the
+// PostgreSQL server reports — the server's own message and SQLSTATE. Connection strings, passwords
+// and tokens never appear in an error.
+export type StudioErrorCode =
+  | 'invalid_profile'
+  | 'not_found'
+  | 'duplicate_name'
+  | 'keyring_unavailable'
+  | 'password_required'
+  | 'not_supported_yet'
+  | 'auth_failed'
+  | 'tls_failed'
+  | 'host_not_found'
+  | 'connection_refused'
+  | 'timeout'
+  | 'server_error'
+  | 'cancelled'
+  | 'internal'
+
+export const ERROR_MESSAGES: Readonly<Record<StudioErrorCode, string>> = {
+  invalid_profile: 'The connection settings are not valid.',
+  not_found: 'That connection no longer exists.',
+  duplicate_name: 'Another connection already has that name.',
+  keyring_unavailable: 'This machine has no OS keyring available to Orca, so passwords cannot be saved. Enter it each time instead.',
+  password_required: 'Enter the password for this connection.',
+  not_supported_yet: 'This sign-in method is not available yet.',
+  auth_failed: 'The server rejected the user name or password.',
+  tls_failed: 'The server certificate could not be verified.',
+  host_not_found: 'The server name could not be found.',
+  connection_refused: 'The server refused the connection.',
+  timeout: 'The server did not answer in time.',
+  server_error: 'The server returned an error.',
+  cancelled: 'Cancelled.',
+  internal: 'Something went wrong inside the plugin.'
+}
+
+export type PublicError = {
+  code: StudioErrorCode
+  message: string
+  /** Which field is wrong, for invalid_profile. */
+  field?: string
+  /** PostgreSQL SQLSTATE, for errors the server reported. */
+  sqlstate?: string
+  /** The server's (or TLS layer's) own explanation, when it is safe to show. */
+  detail?: string
+}
+
+export class StudioError extends Error {
+  readonly code: StudioErrorCode
+  readonly field: string | undefined
+  readonly sqlstate: string | undefined
+  readonly detail: string | undefined
+
+  constructor(code: StudioErrorCode, extra: { field?: string; sqlstate?: string; detail?: string } = {}) {
+    super(ERROR_MESSAGES[code])
+    this.name = 'StudioError'
+    this.code = code
+    this.field = extra.field
+    this.sqlstate = extra.sqlstate
+    this.detail = extra.detail
+  }
+}
+
+export function toPublicError(error: unknown): PublicError {
+  if (!(error instanceof StudioError)) return { code: 'internal', message: ERROR_MESSAGES.internal }
+  const out: PublicError = { code: error.code, message: ERROR_MESSAGES[error.code] }
+  if (error.field !== undefined) out.field = error.field
+  if (error.sqlstate !== undefined) out.sqlstate = error.sqlstate
+  if (error.detail !== undefined) out.detail = error.detail
+  return out
+}
