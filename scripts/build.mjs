@@ -9,6 +9,33 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const MAX_BYTES = 10 * 1024 * 1024
 
+/**
+ * postgres.js speeds up repeated queries by generating a row decoder with `new Function` (column
+ * names are JSON-escaped, so it is not injectable). PostgreSQL Studio does not run generated code
+ * at all: this turns that path off and makes it impossible to reach. postgres.js then always uses
+ * its interpreted decoder, which it already uses for every result shape's first 16 reads.
+ * The build fails if either edit stops matching exactly once (e.g. after a postgres.js upgrade).
+ */
+const noCodegen = {
+  name: 'postgres-no-codegen',
+  setup(b) {
+    b.onLoad({ filter: /[\\/]node_modules[\\/]postgres[\\/]src[\\/]connection\.js$/ }, async (args) => {
+      const { readFile } = await import('node:fs/promises')
+      let source = await readFile(args.path, 'utf8')
+      const edits = [
+        [', compiles = true', ', compiles = false'],
+        ["return new Function('c', 'text', 'from',", "return (() => { throw new Error('code generation disabled') })('c', 'text', 'from',"]
+      ]
+      for (const [from, to] of edits) {
+        const count = source.split(from).length - 1
+        if (count !== 1) throw new Error(`postgres-no-codegen: expected exactly one "${from}" in ${args.path}, found ${count}`)
+        source = source.replace(from, to)
+      }
+      return { contents: source, loader: 'js' }
+    })
+  }
+}
+
 const common = {
   bundle: true,
   format: 'esm',
@@ -29,6 +56,7 @@ export async function buildAll(outDir = join(root, 'dist')) {
       outfile: join(outDir, 'worker.mjs'),
       platform: 'node',
       target: 'node24',
+      plugins: [noCodegen],
       // CommonJS dependencies (MSAL) call require('buffer') etc.; give the ESM bundle a require.
       banner: { js: "import { createRequire as __pgsCreateRequire } from 'node:module'; const require = __pgsCreateRequire(import.meta.url);" }
     },
