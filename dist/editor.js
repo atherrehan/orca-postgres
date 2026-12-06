@@ -23799,18 +23799,47 @@ function studioTheme() {
 
 // src/editor/header.ts
 var HEADER = /^--\s*connection:[ \t]*([^\r\n]*)/i;
+var DATABASE = /^--\s*database:[ \t]*([^\r\n]*)$/im;
+var BLOCK = /^(?:--[^\r\n]*(?:\r?\n|$))*/;
+var clean = (name2) => name2.replace(/[\r\n]/g, " ").trim().slice(0, 128);
 function readConnectionName(doc2) {
   const match = HEADER.exec(doc2);
   const name2 = match?.[1]?.trim() ?? "";
   return name2 === "" ? null : name2.slice(0, 128);
 }
+function readDatabaseName(doc2) {
+  const block = BLOCK.exec(doc2)?.[0] ?? "";
+  const name2 = DATABASE.exec(block)?.[1]?.trim() ?? "";
+  return name2 === "" ? null : name2.slice(0, 63);
+}
 function headerLine(name2) {
-  return `-- connection: ${name2.replace(/[\r\n]/g, " ").trim().slice(0, 128)}`;
+  return `-- connection: ${clean(name2)}`;
 }
 function headerChange(doc2, name2) {
   const line = headerLine(name2);
   const match = HEADER.exec(doc2);
   return match ? { from: 0, to: match[0].length, insert: line } : { from: 0, to: 0, insert: `${line}
+` };
+}
+function databaseChange(doc2, database2) {
+  const block = BLOCK.exec(doc2)?.[0] ?? "";
+  const existing = DATABASE.exec(block);
+  if (existing) {
+    const from = existing.index;
+    let to = from + existing[0].length;
+    if (database2 === null) {
+      if (doc2[to] === "\r") to++;
+      if (doc2[to] === "\n") to++;
+      return { from, to, insert: "" };
+    }
+    return { from, to, insert: `-- database: ${clean(database2).slice(0, 63)}` };
+  }
+  if (database2 === null) return { from: 0, to: 0, insert: "" };
+  const connection = HEADER.exec(doc2);
+  const at = connection ? connection[0].length : 0;
+  const line = `-- database: ${clean(database2).slice(0, 63)}`;
+  return connection ? { from: at, to: at, insert: `
+${line}` } : { from: 0, to: 0, insert: `${line}
 ` };
 }
 
@@ -23845,8 +23874,8 @@ function columnWidths(columns, sample) {
   });
 }
 function toTsv(columns, rows, withHeaders) {
-  const clean = (v) => v === null ? "" : v.replace(/[\t\r\n]+/g, " ");
-  const lines = rows.map((r) => r.map(clean).join("	"));
+  const clean2 = (v) => v === null ? "" : v.replace(/[\t\r\n]+/g, " ");
+  const lines = rows.map((r) => r.map(clean2).join("	"));
   return (withHeaders ? [columns.map((c) => c.name).join("	"), ...lines] : lines).join("\n");
 }
 var Grid = class {
@@ -24305,6 +24334,7 @@ function writesIn(script) {
 // src/editor/main.ts
 var $2 = (id) => document.getElementById(id);
 var picker = $2("connection");
+var dbPicker = $2("database");
 var badges = $2("badges");
 var statusEl = $2("status");
 var positionEl = $2("position");
@@ -24344,6 +24374,9 @@ var sqlLanguage = (schema) => {
 var profiles = [];
 var current = null;
 var schemaFor = null;
+var boundDb = null;
+var databases = [];
+var database = () => boundDb ?? current?.database ?? "";
 var runId = null;
 var tx = "idle";
 var totalRows = 0;
@@ -24416,7 +24449,15 @@ async function main() {
     const started = await request(
       orca.plugin.request(
         "pg.query.run",
-        { tabId: TAB_ID, profileId: target.id, sql: text, baseOffset: base3, autocommit: autocommitBox?.checked !== false, confirm: found.length > 0 },
+        {
+          tabId: TAB_ID,
+          profileId: target.id,
+          ...database() !== target.database ? { database: database() } : {},
+          sql: text,
+          baseOffset: base3,
+          autocommit: autocommitBox?.checked !== false,
+          confirm: found.length > 0
+        },
         { timeoutMs: 6e4 }
       )
     );
@@ -24504,12 +24545,17 @@ async function main() {
     })
   });
   const loadSchema = async (force = false) => {
-    if (!current || !force && schemaFor === current.id) return;
+    if (!current) return;
+    const key = `${current.id}|${database()}`;
+    if (!force && schemaFor === key) return;
     const target = current;
-    schemaFor = target.id;
+    const db = database();
+    schemaFor = key;
     setText(statusEl, "Loading schema for autocomplete…");
-    const result = await request(orca.plugin.request("pg.editor.schema", { id: target.id }, { timeoutMs: 6e4 }));
-    if (current?.id !== target.id) return;
+    const result = await request(
+      orca.plugin.request("pg.editor.schema", { id: target.id, database: db }, { timeoutMs: 6e4 })
+    );
+    if (current?.id !== target.id || database() !== db) return;
     if (!result.ok) {
       schemaFor = null;
       setText(statusEl, "Autocomplete: keywords only (connect in the PostgreSQL panel for table names)");
@@ -24533,16 +24579,55 @@ async function main() {
     const list = [];
     if (current?.production) list.push(badge("Production", "danger"));
     if (current?.readOnly) list.push(badge("Read-only", ""));
-    if (current) list.push(badge(`${current.database} @ ${current.host}`, "muted"));
+    if (current) list.push(badge(current.host, "muted"));
     badges.replaceChildren(...list);
     document.body.dataset.color = current?.color ?? "none";
     document.body.classList.toggle("production", current?.production === true);
   };
+  const loadDatabases = async () => {
+    if (!dbPicker) return;
+    if (!current) {
+      databases = [];
+      dbPicker.replaceChildren(new Option("—", ""));
+      dbPicker.disabled = true;
+      return;
+    }
+    const target = current;
+    databases = [target.database];
+    renderDatabases();
+    const result = await request(orca.plugin.request("pg.browser.children", { id: target.id, ref: { kind: "server" } }, { timeoutMs: 6e4 }));
+    if (current?.id !== target.id) return;
+    if (result.ok) {
+      databases = [.../* @__PURE__ */ new Set([target.database, ...result.data.nodes.map((n) => n.label)])].sort();
+      renderDatabases();
+    }
+  };
+  const renderDatabases = () => {
+    if (!dbPicker || !current) return;
+    const selected = database();
+    const names = databases.includes(selected) ? databases : [...databases, selected];
+    dbPicker.replaceChildren(
+      ...names.map((n) => new Option(n === current?.database ? `${n} (default)` : n, n, false, n === selected))
+    );
+    dbPicker.disabled = session.readOnly;
+  };
   async function bindConnection(doc2) {
     const wanted = readConnectionName(doc2);
     const next = wanted ? profiles.find((p) => p.name.toLowerCase() === wanted.toLowerCase()) ?? null : null;
-    if (next?.id === current?.id && (next !== null || wanted === null)) return;
+    const db = readDatabaseName(doc2);
+    if (next?.id === current?.id && (next !== null || wanted === null)) {
+      if (db !== boundDb) {
+        boundDb = db;
+        tx = "idle";
+        updateTx();
+        renderDatabases();
+        await loadSchema();
+      }
+      return;
+    }
+    boundDb = db;
     current = next;
+    void loadDatabases();
     tx = "idle";
     if (autocommitBox) autocommitBox.checked = !next?.production;
     updateTx();
@@ -24574,6 +24659,13 @@ async function main() {
       return;
     }
     view.dispatch({ changes: headerChange(view.state.doc.toString(), chosen.name) });
+    view.focus();
+  });
+  dbPicker?.addEventListener("change", () => {
+    if (!current || session.readOnly) return;
+    const chosen = dbPicker.value;
+    const change = databaseChange(view.state.doc.toString(), chosen === current.database ? null : chosen);
+    if (change.from !== change.to || change.insert) view.dispatch({ changes: change });
     view.focus();
   });
   runButton?.addEventListener("click", () => void run("auto"));

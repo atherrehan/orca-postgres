@@ -336,15 +336,24 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
 
   orca.panels.handle('pg.editor.schema', (input) =>
     settle(async () => {
-      const { profile, sql } = await openPool(input?.id, null)
+      const database = databaseName(input?.database)
+      const { profile, sql } = await openPool(input?.id, database)
       try {
-        return await completionSchema(sql, profile.database)
+        return await completionSchema(sql, database ?? profile.database)
       } catch (error) {
         throw mapError(error)
       }
     })
   )
 
+  /** An optional database name from the editor: a plain name, or null for the connection's own. */
+  const databaseName = (value: unknown): string | null => {
+    if (value === undefined || value === null || value === '') return null
+    if (typeof value !== 'string' || value.length > 63 || /[\u0000-\u001f\u007f]/.test(value)) {
+      throw new StudioError('invalid_profile', { field: 'database' })
+    }
+    return value
+  }
   const MAX_SESSIONS = 20
   /** One memory budget for all Query Tool results: 256M characters across every tab. */
   const budget = new MemoryBudget(256 * 1024 * 1024)
@@ -374,7 +383,10 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
       const baseOffset = Number.isInteger(input?.baseOffset) && (input?.baseOffset ?? -1) >= 0 ? (input?.baseOffset as number) : 0
       const requestedId = typeof input?.profileId === 'string' ? input.profileId : ''
       const created = generation(requestedId) // before any await, so a racing save is always noticed
-      const profile = await profiles.get(requestedId)
+      const database = databaseName(input?.database)
+      const stored = await profiles.get(requestedId)
+      // Same server, user and credentials; only the database differs.
+      const profile = database ? { ...stored, database } : stored
       const settings = orca.grantedCapabilities.includes('settings:own') ? ((await orca.settings.get()) as Record<string, unknown>) : {}
       const rowLimit = Math.max(1, numberSetting(settings, 'rowLimit', 1000, 1_000_000))
       const timeoutSec = profile.production
@@ -403,7 +415,7 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
       // From here to sessions.set there is no await, so two first runs for one tab cannot both create a
       // session (and leak one).
       let session = sessions.get(tabId)
-      if (session && session.profileId !== profile.id) {
+      if (session && (session.profileId !== profile.id || session.database !== profile.database)) {
         const old = session
         sessions.delete(tabId)
         void old.close()

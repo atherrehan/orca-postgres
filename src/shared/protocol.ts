@@ -150,6 +150,8 @@ export type RunEvent =
 export type RunInput = {
   tabId: string
   profileId: string
+  /** Database to run in; the connection's own database when absent. */
+  database?: string
   sql: string
   /** Where `sql` starts in the editor document, to map error positions back. */
   baseOffset: number
@@ -183,7 +185,7 @@ declare module 'orca' {
     /** Children of a tree node. */
     'pg.browser.children': { input: { id: string; ref: NodeRef }; output: Result<TreeChildren> }
     /** Tables and columns of a profile's database, for autocompletion in the Query Tool. */
-    'pg.editor.schema': { input: { id: string }; output: Result<CompletionSchema> }
+    'pg.editor.schema': { input: { id: string; database?: string }; output: Result<CompletionSchema> }
     /** Starts running SQL in a Query Tool tab's own session; progress arrives as `pg.query.event`. */
     'pg.query.run': { input: RunInput; output: Result<{ runId: string; statements: number }> }
     /** Cancels the running statement of a tab. */

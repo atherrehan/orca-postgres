@@ -27,7 +27,7 @@
       { "id": "query-sql", "title": "Query Tool", "extensions": [".sql"], "entry": "ui/editor.html", "priority": "option", "frame": "isolated" }
     ],
     "newFiles": [
-      { "id": "new-query", "title": "New PostgreSQL Query", "extension": ".pgsql", "template": "templates/query.pgsql" }
+      { "id": "new-query", "title": "PostgreSQL Query Editor", "extension": ".pgsql", "template": "templates/query.pgsql" }
     ],
     "statusBarItems": [
       { "id": "connections", "text": "PG: 0 connected", "icon": "database", "tone": "neutral", "tooltip": "PostgreSQL Studio connections" }
