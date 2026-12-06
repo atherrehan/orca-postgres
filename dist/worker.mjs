@@ -19880,6 +19880,26 @@ async function constraints(sql, schema, relation) {
     detail: `${types2[s(r.contype)] ?? s(r.contype)} · ${s(r.def).slice(0, 120)}`
   }));
 }
+var MAX_COMPLETION_COLUMNS = 15e3;
+async function completionSchema(sql, database) {
+  const rows = await sql`
+    select n.nspname, c.relname, a.attname
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+    where c.relkind in ('r', 'p', 'v', 'm', 'f') and not c.relispartition
+      and n.nspname <> 'information_schema' and n.nspname not like 'pg\\_%'
+      and has_schema_privilege(n.oid, 'USAGE')
+    order by n.nspname, c.relname, a.attnum
+    limit ${MAX_COMPLETION_COLUMNS + 1}`;
+  const truncated = rows.length > MAX_COMPLETION_COLUMNS;
+  const schemas2 = {};
+  for (const row of rows.slice(0, MAX_COMPLETION_COLUMNS)) {
+    const schema = schemas2[s(row.nspname)] ??= {};
+    (schema[s(row.relname)] ??= []).push(s(row.attname));
+  }
+  return { database, schemas: schemas2, truncated };
+}
 async function children(sql, ref) {
   switch (ref.kind) {
     case "server":
@@ -20425,6 +20445,17 @@ function createRuntime(orca, deps = {}) {
       const { sql } = await openPool(input?.id, databaseOf(ref));
       try {
         return await children(sql, ref);
+      } catch (error2) {
+        throw mapError(error2);
+      }
+    })
+  );
+  orca.panels.handle(
+    "pg.editor.schema",
+    (input) => settle(async () => {
+      const { profile, sql } = await openPool(input?.id, null);
+      try {
+        return await completionSchema(sql, profile.database);
       } catch (error2) {
         throw mapError(error2);
       }

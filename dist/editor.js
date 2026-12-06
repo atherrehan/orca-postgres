@@ -2633,12 +2633,12 @@ function combineConfig(configs, defaults3, combine = {}) {
   let result = {};
   for (let config2 of configs)
     for (let key of Object.keys(config2)) {
-      let value = config2[key], current = result[key];
-      if (current === void 0)
+      let value = config2[key], current2 = result[key];
+      if (current2 === void 0)
         result[key] = value;
-      else if (current === value || value === void 0) ;
+      else if (current2 === value || value === void 0) ;
       else if (Object.hasOwnProperty.call(combine, key))
-        result[key] = combine[key](current, value);
+        result[key] = combine[key](current2, value);
       else
         throw new Error("Config merge conflict for field " + key);
     }
@@ -9876,7 +9876,7 @@ var ViewState = class {
   // since actual DOM coordinates aren't always available and
   // predictable. Relies on generous margins (see LG.Margin) to hide
   // the artifacts this might produce from the user.
-  ensureLineGaps(current, mayMeasure) {
+  ensureLineGaps(current2, mayMeasure) {
     let wrapping = this.heightOracle.lineWrapping;
     let margin = wrapping ? 1e4 : 2e3, halfMargin = margin >> 1, doubleMargin = margin << 1;
     if (this.defaultTextDirection != Direction.LTR && !wrapping)
@@ -9895,7 +9895,7 @@ var ViewState = class {
           return;
         }
       }
-      let gap = find(current, (gap2) => gap2.from >= line.from && gap2.to <= line.to && Math.abs(gap2.from - from) < halfMargin && Math.abs(gap2.to - to) < halfMargin && !avoid.some((pos) => gap2.from < pos && gap2.to > pos));
+      let gap = find(current2, (gap2) => gap2.from >= line.from && gap2.to <= line.to && Math.abs(gap2.from - from) < halfMargin && Math.abs(gap2.to - to) < halfMargin && !avoid.some((pos) => gap2.from < pos && gap2.to > pos));
       if (!gap) {
         if (to < line.to && mayMeasure && wrapping && mayMeasure.visibleRanges.some((r) => r.from <= to && r.to >= to)) {
           let lineStart = mayMeasure.moveToLineBoundary(EditorSelection.cursor(to), false, true).head;
@@ -9935,7 +9935,7 @@ var ViewState = class {
         let marginWidth = margin * this.heightOracle.charWidth;
         let horizOffset = 0;
         if (totalWidth > 2e6)
-          for (let old of current) {
+          for (let old of current2) {
             if (old.from >= line.from && old.from < line.to && old.size != old.displaySize && old.from * this.heightOracle.charWidth + horizOffset < this.pixelViewport.left)
               horizOffset = old.size - old.displaySize;
           }
@@ -11608,20 +11608,20 @@ var EditorView = class _EditorView {
   drawing done by other components is synchronized, avoiding
   unnecessary DOM layout computations.
   */
-  requestMeasure(request) {
+  requestMeasure(request2) {
     if (this.measureScheduled < 0)
       this.measureScheduled = this.win.requestAnimationFrame(() => this.measure());
-    if (request) {
-      if (this.measureRequests.indexOf(request) > -1)
+    if (request2) {
+      if (this.measureRequests.indexOf(request2) > -1)
         return;
-      if (request.key != null)
+      if (request2.key != null)
         for (let i2 = 0; i2 < this.measureRequests.length; i2++) {
-          if (this.measureRequests[i2].key === request.key) {
-            this.measureRequests[i2] = request;
+          if (this.measureRequests[i2].key === request2.key) {
+            this.measureRequests[i2] = request2;
             return;
           }
         }
-      this.measureRequests.push(request);
+      this.measureRequests.push(request2);
     }
   }
   /**
@@ -12205,10 +12205,10 @@ function buildKeymap(bindings, platform = currentPlatform) {
   let bound = /* @__PURE__ */ Object.create(null);
   let isPrefix = /* @__PURE__ */ Object.create(null);
   let checkPrefix = (name2, is) => {
-    let current = isPrefix[name2];
-    if (current == null)
+    let current2 = isPrefix[name2];
+    if (current2 == null)
       isPrefix[name2] = is;
-    else if (current != is)
+    else if (current2 != is)
       throw new Error("Key binding " + name2 + " is used both as a regular binding and as a multi-stroke prefix");
   };
   let add2 = (scope, key, command2, preventDefault, stopPropagation) => {
@@ -13006,8 +13006,8 @@ var tooltipPlugin = /* @__PURE__ */ ViewPlugin.fromClass(class {
   }
 });
 function setLeftStyle(elt, value) {
-  let current = parseInt(elt.style.left, 10);
-  if (isNaN(current) || Math.abs(value - current) > 1)
+  let current2 = parseInt(elt.style.left, 10);
+  if (isNaN(current2) || Math.abs(value - current2) > 1)
     elt.style.left = value + "px";
 }
 var baseTheme = /* @__PURE__ */ EditorView.baseTheme({
@@ -16689,11 +16689,11 @@ var language = /* @__PURE__ */ Facet.define({
   combine(languages) {
     return languages.length ? languages[0] : null;
   },
-  enables: (language2) => [
+  enables: (language3) => [
     Language.state,
     parseWorker,
-    EditorView.contentAttributes.compute([language2], (state) => {
-      let lang = state.facet(language2);
+    EditorView.contentAttributes.compute([language3], (state) => {
+      let lang = state.facet(language3);
       return lang && lang.name ? { "data-language": lang.name } : {};
     })
   ]
@@ -16702,10 +16702,10 @@ var LanguageSupport = class {
   /**
   Create a language support object.
   */
-  constructor(language2, support = []) {
-    this.language = language2;
+  constructor(language3, support = []) {
+    this.language = language3;
     this.support = support;
-    this.extension = [language2, support];
+    this.extension = [language3, support];
   }
 };
 var indentService = /* @__PURE__ */ Facet.define();
@@ -18598,7 +18598,7 @@ function ifNotIn(nodes, source) {
     return source(context);
   };
 }
-var Option = class {
+var Option2 = class {
   constructor(completion, source, match, score2) {
     this.completion = completion;
     this.source = source;
@@ -19183,7 +19183,7 @@ function sortOptions(active, state) {
       let getMatch = a.result.getMatch;
       if (a.result.filter === false) {
         for (let option of a.result.options) {
-          addOption(new Option(option, a.source, getMatch ? getMatch(option) : [], 1e9 - options.length));
+          addOption(new Option2(option, a.source, getMatch ? getMatch(option) : [], 1e9 - options.length));
         }
       } else {
         let pattern = state.sliceDoc(a.from, a.to), match;
@@ -19192,7 +19192,7 @@ function sortOptions(active, state) {
           if (match = matcher.match(option.label)) {
             let matched = !option.displayLabel ? match.matched : getMatch ? getMatch(option, match.matched) : [];
             let score2 = match.score + (option.boost || 0);
-            addOption(new Option(option, a.source, matched, score2));
+            addOption(new Option2(option, a.source, matched, score2));
             if (typeof option.section == "object" && option.section.rank === "dynamic") {
               let { name: name2 } = option.section;
               if (!dynamicSectionScore)
@@ -19659,8 +19659,8 @@ var completionPlugin = /* @__PURE__ */ ViewPlugin.fromClass(class {
           continue;
         }
       }
-      let current = cState.active.find((a) => a.source == query.active.source);
-      if (current && current.isPending) {
+      let current2 = cState.active.find((a) => a.source == query.active.source);
+      if (current2 && current2.isPending) {
         if (query.done == null) {
           let active = new ActiveSource(
             query.active.source,
@@ -19672,7 +19672,7 @@ var completionPlugin = /* @__PURE__ */ ViewPlugin.fromClass(class {
           if (!active.isPending)
             updated.push(active);
         } else {
-          this.startQuery(current);
+          this.startQuery(current2);
         }
       }
     }
@@ -23500,9 +23500,9 @@ var parser = /* @__PURE__ */ parser$1.configure({
   ]
 });
 var SQLDialect = class _SQLDialect {
-  constructor(dialect2, language2, spec) {
+  constructor(dialect2, language3, spec) {
     this.dialect = dialect2;
-    this.language = language2;
+    this.language = language3;
     this.spec = spec;
   }
   /**
@@ -23523,7 +23523,7 @@ var SQLDialect = class _SQLDialect {
   */
   static define(spec) {
     let d = dialect(spec, spec.keywords, spec.types, spec.builtin);
-    let language2 = LRLanguage.define({
+    let language3 = LRLanguage.define({
       name: "sql",
       parser: parser.configure({
         tokenizers: [{ from: tokens, to: tokensFor(d) }]
@@ -23533,7 +23533,7 @@ var SQLDialect = class _SQLDialect {
         closeBrackets: { brackets: ["(", "[", "{", "'", '"', "`"] }
       }
     });
-    return new _SQLDialect(d, language2, spec);
+    return new _SQLDialect(d, language3, spec);
   }
 };
 function defaultKeyword(label, type) {
@@ -23679,29 +23679,87 @@ function readConnectionName(doc2) {
   const name2 = match?.[1]?.trim() ?? "";
   return name2 === "" ? null : name2.slice(0, 128);
 }
+function headerLine(name2) {
+  return `-- connection: ${name2.replace(/[\r\n]/g, " ").trim().slice(0, 128)}`;
+}
+function headerChange(doc2, name2) {
+  const line = headerLine(name2);
+  const match = HEADER.exec(doc2);
+  return match ? { from: 0, to: match[0].length, insert: line } : { from: 0, to: 0, insert: `${line}
+` };
+}
+
+// src/editor/completion.ts
+function toNamespace(schema) {
+  const namespace = {};
+  for (const [schemaName, tables] of Object.entries(schema.schemas)) {
+    namespace[schemaName] = { ...tables };
+  }
+  return namespace;
+}
+function describeSchema(schema) {
+  const schemas = Object.keys(schema.schemas).length;
+  const tables = Object.values(schema.schemas).reduce((n, t2) => n + Object.keys(t2).length, 0);
+  return `Autocomplete: ${tables} table${tables === 1 ? "" : "s"} in ${schemas} schema${schemas === 1 ? "" : "s"}${schema.truncated ? " (partial)" : ""}`;
+}
+function defaultSchemaOf(schema) {
+  const names = Object.keys(schema.schemas);
+  return names.includes("public") ? "public" : names[0];
+}
 
 // src/editor/main.ts
-var statusEl = document.getElementById("status");
-var connectionEl = document.getElementById("connection");
-var positionEl = document.getElementById("position");
-var messagesEl = document.getElementById("messages");
+var $ = (id) => document.getElementById(id);
+var picker = $("connection");
+var badges = $("badges");
+var statusEl = $("status");
+var positionEl = $("position");
+var messagesEl = $("messages");
+var refreshButton = $("refresh-schema");
 function setText(node, text) {
   if (node) node.textContent = text;
 }
-function note(text) {
+function note(text, kind = "") {
   if (!messagesEl) return;
   const line = document.createElement("div");
-  line.textContent = text;
+  line.className = kind;
+  line.textContent = `${(/* @__PURE__ */ new Date()).toLocaleTimeString()}  ${text}`;
   messagesEl.prepend(line);
 }
+function badge(text, kind) {
+  const b = document.createElement("span");
+  b.className = `badge ${kind}`;
+  b.textContent = text;
+  return b;
+}
+async function request(promise) {
+  try {
+    return await promise;
+  } catch {
+    return { ok: false, error: { code: "internal", message: "The plugin worker did not answer. Try again." } };
+  }
+}
+var language2 = new Compartment();
+var sqlLanguage = (schema) => {
+  if (!schema) return sql({ dialect: PostgreSQL, upperCaseKeywords: false });
+  const defaultSchema = defaultSchemaOf(schema);
+  return sql({
+    dialect: PostgreSQL,
+    upperCaseKeywords: false,
+    schema: toNamespace(schema),
+    ...defaultSchema ? { defaultSchema } : {}
+  });
+};
+var profiles = [];
+var current = null;
+var schemaFor = null;
 async function main() {
   const session = await orca.document.session();
   const execute = () => {
-    note("Running queries arrives in M5. Connections arrive in M1.");
+    note(current ? `Running queries on “${current.name}” arrives in M5.` : "Pick a connection first (toolbar, top left).");
     return true;
   };
   const view = new EditorView({
-    parent: document.getElementById("editor"),
+    parent: $("editor"),
     state: EditorState.create({
       doc: session.value,
       extensions: [
@@ -23714,8 +23772,8 @@ async function main() {
         bracketMatching(),
         closeBrackets(),
         highlightSelectionMatches(),
-        autocompletion(),
-        sql({ dialect: PostgreSQL, upperCaseKeywords: false }),
+        autocompletion({ activateOnTyping: true }),
+        language2.of(sqlLanguage()),
         studioTheme(),
         EditorState.readOnly.of(session.readOnly),
         Prec.highest(
@@ -23729,7 +23787,7 @@ async function main() {
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             session.change(update.state.doc.toString());
-            setText(connectionEl, readConnectionName(update.state.doc.toString()) ?? "No connection");
+            void bindConnection(update.state.doc.toString());
           }
           if (update.selectionSet || update.docChanged) {
             const head = update.state.selection.main.head;
@@ -23740,12 +23798,88 @@ async function main() {
       ]
     })
   });
+  const loadSchema = async (force = false) => {
+    if (!current || !force && schemaFor === current.id) return;
+    const target = current;
+    schemaFor = target.id;
+    setText(statusEl, "Loading schema for autocomplete…");
+    const result = await request(orca.plugin.request("pg.editor.schema", { id: target.id }, { timeoutMs: 6e4 }));
+    if (current?.id !== target.id) return;
+    if (!result.ok) {
+      schemaFor = null;
+      const hint = result.error.code === "password_required" || result.error.code === "signin_required" ? " Connect to it in the PostgreSQL panel first." : "";
+      setText(statusEl, "Autocomplete: keywords only");
+      note(`${result.error.message}${hint}`, "error");
+      view.dispatch({ effects: language2.reconfigure(sqlLanguage()) });
+      return;
+    }
+    view.dispatch({ effects: language2.reconfigure(sqlLanguage(result.data)) });
+    setText(statusEl, describeSchema(result.data));
+  };
+  const renderPicker = () => {
+    if (!picker) return;
+    const wanted = readConnectionName(view.state.doc.toString());
+    const options = [new Option("Choose a connection…", "")];
+    for (const p of profiles) options.push(new Option(p.name, p.id, false, p.id === current?.id));
+    if (wanted && !current) options.push(new Option(`Unknown: ${wanted}`, "__unknown__", false, true));
+    picker.replaceChildren(...options);
+    if (!current && !wanted) picker.value = "";
+  };
+  const renderBadges = () => {
+    if (!badges) return;
+    const list = [];
+    if (current?.production) list.push(badge("Production", "danger"));
+    if (current?.readOnly) list.push(badge("Read-only", ""));
+    if (current) list.push(badge(`${current.database} @ ${current.host}`, "muted"));
+    badges.replaceChildren(...list);
+    document.body.dataset.color = current?.color ?? "none";
+    document.body.classList.toggle("production", current?.production === true);
+  };
+  async function bindConnection(doc2) {
+    const wanted = readConnectionName(doc2);
+    const next = wanted ? profiles.find((p) => p.name.toLowerCase() === wanted.toLowerCase()) ?? null : null;
+    if (next?.id === current?.id && (next !== null || wanted === null)) return;
+    current = next;
+    renderPicker();
+    renderBadges();
+    if (wanted && !next) setText(statusEl, `No connection named “${wanted}”`);
+    else if (!next) setText(statusEl, "No connection");
+    await loadSchema();
+  }
+  const loadProfiles = async () => {
+    try {
+      profiles = await orca.plugin.request("pg.profiles.list");
+    } catch {
+      profiles = [];
+      note("Could not load connections.", "error");
+    }
+    current = null;
+    schemaFor = null;
+    await bindConnection(view.state.doc.toString());
+    renderPicker();
+    if (!current) {
+      const wanted = readConnectionName(view.state.doc.toString());
+      setText(statusEl, wanted ? `No connection named “${wanted}”` : "No connection: choose one in the toolbar");
+    }
+  };
+  picker?.addEventListener("change", () => {
+    const chosen = profiles.find((p) => p.id === picker.value);
+    if (!chosen || session.readOnly) {
+      renderPicker();
+      return;
+    }
+    view.dispatch({ changes: headerChange(view.state.doc.toString(), chosen.name) });
+    view.focus();
+  });
+  refreshButton?.addEventListener("click", () => void loadSchema(true));
+  $("run")?.addEventListener("click", () => execute());
   session.onReplace((value) => {
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } });
   });
-  setText(connectionEl, readConnectionName(session.value) ?? "No connection");
-  setText(statusEl, session.readOnly ? "Read-only file" : "Ready");
-  document.getElementById("run")?.addEventListener("click", () => execute());
+  orca.plugin.on("pg.changed", ({ reason }) => {
+    if (reason === "profiles") void loadProfiles();
+  });
+  await loadProfiles();
   view.focus();
 }
-main().catch((error) => note(`Editor failed to start: ${String(error?.message ?? error)}`));
+main().catch((error) => note(`Editor failed to start: ${String(error?.message ?? error)}`, "error"));

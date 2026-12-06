@@ -1,5 +1,12 @@
 import { assert, test } from 'orca/testing'
-import { readConnectionName, writeConnectionName } from '../src/editor/header.ts'
+import { headerChange, readConnectionName, writeConnectionName } from '../src/editor/header.ts'
+
+test('headerChange edits only the first-line header, or inserts one', () => {
+  assert.deepEqual(headerChange('-- connection: old\nselect 1;', 'new'), { from: 0, to: 18, insert: '-- connection: new' })
+  assert.deepEqual(headerChange('select 1;', 'dev'), { from: 0, to: 0, insert: '-- connection: dev\n' })
+  const evil = headerChange('select 1;', 'x\ndrop table t;')
+  assert.equal(evil.insert.split('\n').filter(Boolean).length, 1, 'a name can never add a line')
+})
 
 test('reads the connection name from the first line', () => {
   assert.equal(readConnectionName('-- connection: Local dev\nselect 1;'), 'Local dev')

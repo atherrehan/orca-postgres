@@ -133,3 +133,62 @@ body {
 .muted {
   opacity: 0.7;
 }
+
+.picker {
+  max-width: 240px;
+  padding: 3px 6px;
+  border: 1px solid var(--ps-border);
+  border-radius: 4px;
+  background: var(--orca-background);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+.badges {
+  display: inline-flex;
+  gap: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.badge {
+  padding: 0 7px;
+  border: 1px solid var(--ps-border);
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+.badge.danger {
+  border-color: var(--ps-error, #d14343);
+  color: var(--ps-error, #d14343);
+}
+
+.badge.muted {
+  opacity: 0.65;
+}
+
+.stripe {
+  width: 4px;
+  height: 20px;
+  border-radius: 2px;
+  background: var(--ps-border);
+}
+
+body[data-color='blue'] .stripe { background: #4f8cff; }
+body[data-color='green'] .stripe { background: #2e9e5b; }
+body[data-color='orange'] .stripe { background: #e08a2b; }
+body[data-color='red'] .stripe { background: #d14343; }
+body[data-color='purple'] .stripe { background: #9b6bdf; }
+
+body.production .toolbar {
+  box-shadow: inset 0 -2px 0 #d14343;
+}
+
+.messages .error {
+  color: var(--orca-error, #d14343);
+}
+
+.messages .ok {
+  color: var(--ps-ok);
+}
