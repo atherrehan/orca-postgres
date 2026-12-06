@@ -47,6 +47,12 @@ test('every field is checked', () => {
   assert.equal(field(() => validateDraft({ ...GOOD, id: '../x' })), 'id')
 })
 
+test('review #3: Entra ID profiles cannot turn TLS off (the token is a bearer credential)', () => {
+  const entra = { kind: 'entra', source: 'azure-cli', scope: 'azure-flexible' }
+  assert.equal(field(() => validateDraft({ ...GOOD, auth: entra, tls: { mode: 'disable' } })), 'tls.mode')
+  assert.equal(field(() => validateDraft({ ...GOOD, auth: entra, tls: { mode: 'verify-full' } })), undefined)
+})
+
 test('Entra profiles: presets, or an https custom scope ending in /.default', () => {
   const ok = validateDraft({ ...GOOD, auth: { kind: 'entra', source: 'azure-cli', scope: 'azure-flexible' } })
   assert.equal(ok.auth.kind, 'entra')

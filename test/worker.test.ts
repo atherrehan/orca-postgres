@@ -166,6 +166,72 @@ test('browser sign-in without a client id explains what is missing', async () =>
   await worker.deactivate()
 })
 
+test('production: dangerous statements are refused unconfirmed, before any connection opens', async () => {
+  let driverCalls = 0
+  const host = mockHost({ results: { 'secrets.protection': { status: 'os-keyring' } } })
+  const worker = await mountWorker(
+    {
+      default: (orca: OrcaWorkerApi) =>
+        createRuntime(orca, {
+          driver: (() => {
+            driverCalls++
+            throw new Error('the database must not be touched')
+          }) as never
+        })
+    },
+    { host }
+  )
+  const saved = await worker.request('pg.profiles.save', { profile: { ...GOOD, production: true } as never, password: PASSWORD })
+  assert.ok(saved.ok)
+  if (!saved.ok) return
+  const tabId = '00000000-0000-4000-8000-0000000000aa'
+  const profileId = saved.data.id
+  for (const script of ['delete from orders', 'select 1; drop table users', 'update t set x = 1', 'truncate t']) {
+    const result: { ok: boolean; error?: { code: string } } = await worker.request('pg.query.run', {
+      tabId,
+      profileId,
+      sql: script,
+      baseOffset: 0,
+      autocommit: false
+    })
+    assert.equal(result.ok, false, script)
+    assert.equal(result.error?.code, 'confirm_required', script)
+  }
+  assert.equal(driverCalls, 0, 'no connection was opened')
+  assert.equal((await worker.request('pg.state')).connected, 0)
+  await worker.deactivate()
+})
+
+test('review #1: a read-only profile refuses statements that would turn read-only off, before connecting', async () => {
+  let driverCalls = 0
+  const host = mockHost({ results: { 'secrets.protection': { status: 'os-keyring' } } })
+  const worker = await mountWorker(
+    {
+      default: (orca: OrcaWorkerApi) =>
+        createRuntime(orca, {
+          driver: (() => {
+            driverCalls++
+            throw new Error('the database must not be touched')
+          }) as never
+        })
+    },
+    { host }
+  )
+  const saved = await worker.request('pg.profiles.save', { profile: { ...GOOD, readOnly: true } as never, password: PASSWORD })
+  assert.ok(saved.ok)
+  if (!saved.ok) return
+  const result: { ok: boolean; error?: { code: string } } = await worker.request('pg.query.run', {
+    tabId: '00000000-0000-4000-8000-0000000000bb',
+    profileId: saved.data.id,
+    sql: 'begin read write; delete from orders; commit',
+    baseOffset: 0,
+    autocommit: true
+  })
+  assert.equal(result.error?.code, 'read_only_violation')
+  assert.equal(driverCalls, 0)
+  await worker.deactivate()
+})
+
 test('destinationChanged', () => {
   const a = { host: 'Db.example.com', port: 5432, user: 'u' }
   assert.equal(destinationChanged(a, { ...a, host: 'db.example.com' }), false)

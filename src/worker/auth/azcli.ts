@@ -20,8 +20,16 @@ export function azArgs(scope: string, tenant: string | null): string[] {
 }
 
 /** The command line for this platform. */
-export function azCommand(args: string[], platform = process.platform): { file: string; args: string[] } {
-  return platform === 'win32' ? { file: 'cmd.exe', args: ['/d', '/s', '/c', 'az', ...args] } : { file: 'az', args }
+export function azCommand(args: string[], platform = process.platform, systemRoot = process.env.SystemRoot ?? 'C:\\Windows'): { file: string; args: string[] } {
+  // The full path to cmd.exe, so a cmd.exe in the current folder can never be picked up.
+  return platform === 'win32'
+    ? { file: `${systemRoot}\\System32\\cmd.exe`, args: ['/d', '/s', '/c', 'az', ...args] }
+    : { file: 'az', args }
+}
+
+/** A fixed working folder, so cmd.exe's current-folder lookup can never find a planted az.cmd. */
+export function azWorkingDir(platform = process.platform, systemRoot = process.env.SystemRoot ?? 'C:\\Windows'): string | undefined {
+  return platform === 'win32' ? `${systemRoot}\\System32` : undefined
 }
 
 export function parseAzOutput(stdout: string): AccessToken {
@@ -51,7 +59,8 @@ export function mapAzFailure(error: { code?: unknown; stderr?: unknown; message?
 
 const defaultExec: ExecFn = (file, args) =>
   new Promise((resolve, reject) => {
-    execFile(file, args, { timeout: 30_000, maxBuffer: 1024 * 1024, windowsHide: true, encoding: 'utf8' }, (error, stdout, stderr) => {
+    const cwd = azWorkingDir()
+    execFile(file, args, { timeout: 30_000, maxBuffer: 1024 * 1024, windowsHide: true, encoding: 'utf8', ...(cwd ? { cwd } : {}) }, (error, stdout, stderr) => {
       if (error) reject(Object.assign(error, { stderr }))
       else resolve({ stdout, stderr })
     })

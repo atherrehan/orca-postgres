@@ -101,6 +101,8 @@ export function validateDraft(input: unknown): ProfileDraft {
     production: bool(p, 'production'),
     color: oneOf(p.color, COLORS, 'color')
   }
+  // An Entra token is a bearer credential for every server the person can reach: never send it in clear.
+  if (draft.auth.kind === 'entra' && draft.tls.mode === 'disable') bad('tls.mode', 'Microsoft Entra ID sign-in needs TLS.')
   if (p.id !== undefined) {
     if (typeof p.id !== 'string' || !/^[0-9a-f-]{36}$/.test(p.id)) bad('id')
     draft.id = p.id

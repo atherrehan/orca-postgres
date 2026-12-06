@@ -77,16 +77,24 @@ export class TokenService {
 
     return new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => reject(new StudioError('entra_failed', { detail: 'Microsoft sign-in did not start.' })), URL_WAIT_MS)
+      let refused = false
       browser
         .interactive(clientId, tenant, scope, profile.user, async (url) => {
           clearTimeout(timer)
           if (!url.startsWith('https://login.microsoftonline.com/')) {
+            refused = true
             reject(new StudioError('entra_failed', { detail: 'Unexpected sign-in address.' }))
             return
           }
           resolve(url)
         })
         .then((token) => {
+          // A sign-in whose address was refused is discarded even if it somehow completes: its account
+          // (and refresh token) is removed from MSAL's cache too, so it can never be used silently.
+          if (refused) {
+            void browser.removeAccount(profile.user).catch(() => {})
+            return
+          }
           this.#cache.set(this.#key(profile, scope, tenant), token)
           onDone({ profileId: profile.id, ok: true })
         })

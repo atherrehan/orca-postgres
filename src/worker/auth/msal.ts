@@ -8,6 +8,7 @@ import type { AccessToken } from './azcli.ts'
 export type MsalFactory = (config: Configuration) => PublicClientApplication
 
 export type CacheSecrets = {
+  protection(): Promise<'os-keyring' | 'unavailable' | 'unknown'>
   get(key: string): Promise<string | null>
   set(key: string, value: string): Promise<void>
   delete(key: string): Promise<void>
@@ -22,7 +23,10 @@ export function secretsCachePlugin(secrets: CacheSecrets): ICachePlugin {
       if (data) context.tokenCache.deserialize(data)
     },
     async afterCacheAccess(context) {
-      if (context.cacheHasChanged) await secrets.set(MSAL_CACHE_KEY, context.tokenCache.serialize())
+      // The refresh token is only persisted when the OS keyring protects it; otherwise it stays in memory.
+      if (!context.cacheHasChanged) return
+      if ((await secrets.protection()) !== 'os-keyring') return
+      await secrets.set(MSAL_CACHE_KEY, context.tokenCache.serialize())
     }
   }
 }
@@ -111,6 +115,16 @@ export class BrowserAuth {
     } catch (error) {
       if (error instanceof StudioError) throw error
       throw new StudioError('entra_failed', { detail: 'The browser sign-in did not complete.' })
+    }
+  }
+
+  /** Forgets one account (and its refresh token), e.g. after a sign-in that should not have happened. */
+  async removeAccount(username: string): Promise<void> {
+    if (!this.#app) return
+    const cache = this.#app.pca.getTokenCache()
+    const wanted = username.toLowerCase()
+    for (const account of await cache.getAllAccounts()) {
+      if (account.username.toLowerCase() === wanted) await cache.removeAccount(account)
     }
   }
 
