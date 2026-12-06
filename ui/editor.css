@@ -346,3 +346,69 @@ body.production .toolbar {
   margin-right: 8px;
   opacity: 0.5;
 }
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, #000 45%, transparent);
+}
+
+.dialog {
+  width: min(620px, 92vw);
+  max-height: 80vh;
+  overflow: auto;
+  padding: 16px 18px;
+  border: 1px solid #d14343;
+  border-radius: 8px;
+  background: var(--orca-background);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+}
+
+.dialog h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: #d14343;
+}
+
+.danger-list {
+  margin: 8px 0 14px;
+  padding-left: 20px;
+}
+
+.danger-list li {
+  margin-bottom: 8px;
+}
+
+.danger-list code {
+  display: inline-block;
+  margin-top: 2px;
+  font: 11.5px ui-monospace, Consolas, monospace;
+  opacity: 0.85;
+  word-break: break-all;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dialog-actions button {
+  padding: 5px 14px;
+  border: 1px solid var(--ps-border);
+  border-radius: 4px;
+  background: var(--ps-subtle);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dialog-actions button.danger {
+  border-color: #d14343;
+  background: #d14343;
+  color: #fff;
+}

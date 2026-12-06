@@ -4,7 +4,8 @@
 // table is never loaded whole. Values are kept as the exact text PostgreSQL sent.
 import { StudioError } from '../../shared/errors.ts'
 import type { ConnectionProfile, ResultColumn, RowPage, RunEvent, StatementResult, TxState } from '../../shared/protocol.ts'
-import { isRowQuery, splitStatements } from '../../shared/splitter.ts'
+import { firstKeyword, splitStatements } from '../../shared/splitter.ts'
+import { mayReturnRows } from '../../shared/danger.ts'
 import { connectionOptions, mapError, type Driver, type PasswordSource } from './connect.ts'
 import type { Sql } from './pools.ts'
 
@@ -12,6 +13,8 @@ const BATCH = 500
 export const MAX_PAGE_ROWS = 1000
 export const MAX_CELL_CHARS = 10_000
 const MAX_PAGE_BYTES = 700 * 1024
+/** Per-result memory cap: rows past it are not kept (the result is marked truncated). */
+export const MAX_RESULT_CHARS = 64 * 1024 * 1024
 
 /** Names for common type OIDs; others are looked up once per session. */
 const TYPE_NAMES: Record<number, string> = {
@@ -46,6 +49,32 @@ export function nextTxState(state: TxState, command: string, statement: string):
   return state
 }
 
+/**
+ * One memory budget shared by every Query Tool tab, counted in characters of result text. A tab's
+ * previous run is released when it runs again or closes; rows past the budget are not kept.
+ */
+export class MemoryBudget {
+  used = 0
+  readonly limit: number
+  constructor(limit: number) {
+    this.limit = limit
+  }
+  reserve(chars: number): boolean {
+    if (this.used + chars > this.limit) return false
+    this.used += chars
+    return true
+  }
+  release(chars: number): void {
+    this.used = Math.max(0, this.used - chars)
+  }
+}
+
+/** A label for a streamed statement's result (the server's tag is not available through a cursor). */
+function commandOf(statement: string): string {
+  const word = firstKeyword(statement).toUpperCase()
+  return word === 'WITH' || word === 'VALUES' || word === 'TABLE' ? 'SELECT' : word || 'SELECT'
+}
+
 export class QuerySession {
   readonly profileId: string
   readonly #sql: Sql
@@ -54,9 +83,13 @@ export class QuerySession {
   tx: TxState = 'idle'
   #running: Running | null = null
   #latest: { runId: string; results: Stored[] } | null = null
+  readonly #budget: MemoryBudget
+  /** Characters this session's latest run holds in the shared budget. */
+  #held = 0
 
-  constructor(driver: Driver, profile: ConnectionProfile, password: PasswordSource, statementTimeoutMs: number) {
+  constructor(driver: Driver, profile: ConnectionProfile, password: PasswordSource, statementTimeoutMs: number, budget = new MemoryBudget(MAX_RESULT_CHARS)) {
     this.profileId = profile.id
+    this.#budget = budget
     const options = connectionOptions(profile, password, 1)
     if (statementTimeoutMs > 0) options.connection.statement_timeout = String(statementTimeoutMs)
     options.onnotice = (notice: { severity?: string; message?: string }) => {
@@ -94,6 +127,8 @@ export class QuerySession {
     if (this.#running) throw new StudioError('busy')
     const running: Running = { runId, cancelled: false, cancel: () => {} }
     this.#running = running
+    this.#budget.release(this.#held)
+    this.#held = 0
     this.#latest = { runId, results: [] }
     const started = Date.now()
     const statements = splitStatements(script)
@@ -107,7 +142,7 @@ export class QuerySession {
         this.#notices.length = 0
         const t0 = Date.now()
         try {
-          const stored = isRowQuery(statement.text)
+          const stored = mayReturnRows(statement.text)
             ? await this.#cursorQuery(statement.text, rowLimit, running)
             : await this.#plainQuery(statement.text, rowLimit, running)
           this.tx = nextTxState(this.tx, stored.result.command, statement.text)
@@ -136,22 +171,32 @@ export class QuerySession {
     running.cancel = () => void query.cancel()
     const rows: (string | null)[][] = []
     let truncated = false
+    let chars = 0
     let columns: Column[] | undefined
     for await (const batch of query.cursor(BATCH)) {
       columns ??= (batch as unknown as { columns?: Column[] }).columns
       for (const row of batch as unknown as unknown[][]) {
-        if (rows.length >= rowLimit) {
+        if (rows.length >= rowLimit || chars > MAX_RESULT_CHARS) {
           truncated = true
           break
         }
-        rows.push(row.map(text))
+        const values = row.map(text)
+        let size = 0
+        for (const v of values) size += (v?.length ?? 0) + 1
+        if (!this.#budget.reserve(size)) {
+          truncated = true
+          break
+        }
+        this.#held += size
+        chars += size
+        rows.push(values)
       }
       if (truncated) break
     }
     columns ??= (query as unknown as { statement?: { columns?: Column[] } }).statement?.columns
     return {
       rows,
-      result: { index: 0, command: 'SELECT', count: rows.length, columns: await this.#columns(columns), rowCount: rows.length, truncated, ms: 0 }
+      result: { index: 0, command: commandOf(statement), count: truncated ? null : rows.length, columns: await this.#columns(columns), rowCount: rows.length, truncated, ms: 0 }
     }
   }
 
@@ -160,7 +205,18 @@ export class QuerySession {
     running.cancel = () => void query.cancel()
     const result = (await query) as unknown as unknown[][] & { command?: string; count?: number | null; columns?: Column[] }
     const all = Array.isArray(result) ? result : []
-    const rows = all.slice(0, rowLimit).map((row) => row.map(text))
+    const rows: (string | null)[][] = []
+    let truncatedByBudget = false
+    for (const row of all.slice(0, rowLimit)) {
+      const values = row.map(text)
+      const size = values.reduce((n, v) => n + (v?.length ?? 0) + 1, 0)
+      if (!this.#budget.reserve(size)) {
+        truncatedByBudget = true
+        break
+      }
+      this.#held += size
+      rows.push(values)
+    }
     return {
       rows,
       result: {
@@ -169,7 +225,7 @@ export class QuerySession {
         count: typeof result.count === 'number' ? result.count : null,
         columns: await this.#columns(result.columns),
         rowCount: rows.length,
-        truncated: all.length > rowLimit,
+        truncated: truncatedByBudget || all.length > rowLimit,
         ms: 0
       }
     }
@@ -219,6 +275,8 @@ export class QuerySession {
   async close(): Promise<void> {
     this.cancel()
     this.#latest = null
+    this.#budget.release(this.#held)
+    this.#held = 0
     await this.#sql.end({ timeout: 2 }).catch(() => {})
   }
 }

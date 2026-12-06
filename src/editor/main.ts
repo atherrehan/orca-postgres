@@ -15,6 +15,8 @@ import { studioTheme } from './theme.ts'
 import { headerChange, readConnectionName } from './header.ts'
 import { defaultSchemaOf, describeSchema, toNamespace } from './completion.ts'
 import { Results } from './results.ts'
+import { confirmDangers } from './confirm.ts'
+import { dangers, writesIn } from '../shared/danger.ts'
 
 const $ = (id: string): HTMLElement | null => document.getElementById(id)
 const picker = $('connection') as HTMLSelectElement | null
@@ -122,7 +124,20 @@ async function main(): Promise<void> {
       text = state.doc.toString()
       base = 0
     }
+    // Production: confirm dangerous statements first. The worker checks again and refuses unconfirmed ones.
+    const target = current
+    const found = target.production ? dangers(text) : []
+    if (found.length && !(await confirmDangers(target.name, found))) {
+      results.reset()
+      results.message('Not run: cancelled at the production confirmation.', 'muted')
+      results.finish()
+      view.focus()
+      return true
+    }
     results.reset()
+    if (target.readOnly && writesIn(text) > 0) {
+      results.message('This connection is read-only: the server will refuse statements that change data.', 'muted')
+    }
     totalRows = 0
     setText(rowsEl, '')
     setText(timeEl, '')
@@ -130,7 +145,7 @@ async function main(): Promise<void> {
     const started = await request(
       orca.plugin.request(
         'pg.query.run',
-        { tabId: TAB_ID, profileId: current.id, sql: text, baseOffset: base, autocommit: autocommitBox?.checked !== false },
+        { tabId: TAB_ID, profileId: target.id, sql: text, baseOffset: base, autocommit: autocommitBox?.checked !== false, confirm: found.length > 0 },
         { timeoutMs: 60_000 }
       )
     )
@@ -264,6 +279,8 @@ async function main(): Promise<void> {
     if (next?.id === current?.id && (next !== null || wanted === null)) return
     current = next
     tx = 'idle'
+    // Production connections start with auto-commit off, so changes need an explicit Commit.
+    if (autocommitBox) autocommitBox.checked = !next?.production
     updateTx()
     renderPicker()
     renderBadges()

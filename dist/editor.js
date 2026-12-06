@@ -18564,10 +18564,10 @@ var CompletionContext = class {
 };
 function toSet(chars) {
   let flat = Object.keys(chars).join("");
-  let words = /\w/.test(flat);
-  if (words)
+  let words2 = /\w/.test(flat);
+  if (words2)
     flat = flat.replace(/\w/g, "");
-  return `[${words ? "\\w" : ""}${flat.replace(/[^\w\s]/g, "\\$&")}]`;
+  return `[${words2 ? "\\w" : ""}${flat.replace(/[^\w\s]/g, "\\$&")}]`;
 }
 function prefixMatch(options) {
   let first = /* @__PURE__ */ Object.create(null), rest = /* @__PURE__ */ Object.create(null);
@@ -23742,6 +23742,21 @@ function stripComments(sql2) {
   }
   return out;
 }
+function maskLiterals(sql2) {
+  let out = "";
+  let i2 = 0;
+  while (i2 < sql2.length) {
+    const after = skip(sql2, i2);
+    if (after !== i2) {
+      out += " ".repeat(after - i2);
+      i2 = after;
+      continue;
+    }
+    out += sql2[i2];
+    i2++;
+  }
+  return out;
+}
 
 // src/editor/theme.ts
 var base2 = EditorView.theme({
@@ -24096,6 +24111,197 @@ function placeholder(text) {
   return p;
 }
 
+// src/editor/confirm.ts
+function confirmDangers(connection, found) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement("div");
+    overlay.className = "overlay";
+    const dialog = document.createElement("div");
+    dialog.className = "dialog";
+    dialog.setAttribute("role", "alertdialog");
+    dialog.setAttribute("aria-modal", "true");
+    const title = document.createElement("h2");
+    title.textContent = `Run on production connection “${connection}”?`;
+    const intro = document.createElement("p");
+    intro.textContent = `${found.length} statement${found.length === 1 ? "" : "s"} need${found.length === 1 ? "s" : ""} a second look:`;
+    const list = document.createElement("ol");
+    list.className = "danger-list";
+    for (const d of found) {
+      const item = document.createElement("li");
+      const reason = document.createElement("strong");
+      reason.textContent = d.reason;
+      const where = document.createElement("span");
+      where.className = "muted";
+      where.textContent = ` · statement ${d.statementIndex + 1}`;
+      const code2 = document.createElement("code");
+      code2.textContent = d.snippet;
+      item.append(reason, where, document.createElement("br"), code2);
+      list.append(item);
+    }
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "Cancel";
+    const run = document.createElement("button");
+    run.type = "button";
+    run.className = "danger";
+    run.textContent = "Run anyway";
+    const actions = document.createElement("div");
+    actions.className = "dialog-actions";
+    actions.append(cancel, run);
+    dialog.append(title, intro, list, actions);
+    overlay.append(dialog);
+    document.body.append(overlay);
+    const close = (ok) => {
+      document.removeEventListener("keydown", onKey, true);
+      overlay.remove();
+      resolve(ok);
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close(false);
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    cancel.addEventListener("click", () => close(false));
+    run.addEventListener("click", () => close(true));
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) close(false);
+    });
+    cancel.focus();
+  });
+}
+
+// src/shared/danger.ts
+function words(masked) {
+  const out = [];
+  let depth = 0;
+  let word = "";
+  const flush = () => {
+    if (word) out.push({ word: word.toLowerCase(), depth });
+    word = "";
+  };
+  for (const ch of masked) {
+    if (ch === "(") {
+      flush();
+      depth++;
+    } else if (ch === ")") {
+      flush();
+      depth = Math.max(0, depth - 1);
+    } else if (/[A-Za-z_]/.test(ch) || word && /[0-9$]/.test(ch)) word += ch;
+    else flush();
+  }
+  flush();
+  return out;
+}
+var topLevel = (masked) => words(masked).filter((w) => w.depth === 0).map((w) => w.word);
+function mainVerb(top2) {
+  if (top2[0] !== "with") return { verb: top2[0] ?? "", at: 0 };
+  const verbs = /* @__PURE__ */ new Set(["select", "insert", "update", "delete", "merge", "values", "table"]);
+  const at = top2.findIndex((w, i2) => i2 > 0 && verbs.has(w));
+  return at === -1 ? { verb: "with", at: 0 } : { verb: top2[at] ?? "", at };
+}
+var snippetOf = (text) => {
+  const one = text.replace(/\s+/g, " ").trim();
+  return one.length > 140 ? `${one.slice(0, 140)}…` : one;
+};
+function explained(statement) {
+  const masked = maskLiterals(statement);
+  const m = /^\s*explain\b\s*(\((?:[^()]*)\))?\s*((?:analy[sz]e|verbose)\b\s*)*/i.exec(masked);
+  if (!m) return null;
+  const options = (m[0] ?? "").toLowerCase();
+  if (!/\banaly[sz]e\b/.test(options) || /\banaly[sz]e\s+(false|off|0)\b/.test(options)) return null;
+  return statement.slice(m[0].length);
+}
+function classify(statement) {
+  const masked = maskLiterals(statement);
+  const nested = words(masked).some(
+    (w) => w.depth > 0 && (w.word === "delete" || w.word === "update" || w.word === "merge" || w.word === "truncate")
+  );
+  if (/\b(standard_conforming_strings|backslash_quote)\b/i.test(stripComments(statement))) {
+    return "Changes how strings are read (standard_conforming_strings / backslash_quote)";
+  }
+  return classifyMain(statement, masked) ?? (nested ? "Data-modifying statement inside WITH or a subquery" : null);
+}
+function classifyMain(statement, masked) {
+  const top2 = topLevel(masked);
+  const { verb, at } = mainVerb(top2);
+  const rest = top2.slice(at + 1);
+  switch (verb) {
+    case "drop":
+      return `DROP ${rest[0]?.toUpperCase() ?? ""}`.trim();
+    case "truncate":
+      return "TRUNCATE (deletes every row)";
+    case "alter":
+      return `ALTER ${rest[0]?.toUpperCase() ?? ""}`.trim();
+    case "delete":
+      return rest.includes("where") ? null : "DELETE without WHERE (deletes every row)";
+    case "update":
+      return rest.includes("where") ? null : "UPDATE without WHERE (changes every row)";
+    case "merge":
+      return "MERGE (can change or delete rows)";
+    case "grant":
+    case "revoke":
+      return `${verb.toUpperCase()} (changes permissions)`;
+    case "reindex":
+    case "cluster":
+      return `${verb.toUpperCase()} (locks tables)`;
+    case "vacuum":
+      return rest.includes("full") ? "VACUUM FULL (locks tables)" : null;
+    case "create":
+      return rest[0] === "or" && rest[1] === "replace" ? "CREATE OR REPLACE (overwrites an existing object)" : null;
+    case "do":
+    case "call":
+    case "execute":
+      return `${verb.toUpperCase()} (runs code that cannot be checked in advance)`;
+    case "copy":
+      return rest.includes("from") ? "COPY FROM (loads rows into a table)" : null;
+    case "prepare": {
+      const as = top2.indexOf("as");
+      const body = as === -1 ? null : statement.slice(nthWordEnd(masked, as));
+      const inner = body ? classify(body) : null;
+      return inner ? `PREPARE of ${inner}` : null;
+    }
+    case "explain": {
+      const runs = explained(statement);
+      const inner = runs ? classify(runs) : null;
+      return inner ? `EXPLAIN ANALYZE runs it: ${inner}` : null;
+    }
+    default:
+      return null;
+  }
+}
+function nthWordEnd(masked, n) {
+  let depth = 0;
+  let count = -1;
+  let inWord = false;
+  for (let i2 = 0; i2 < masked.length; i2++) {
+    const ch = masked[i2] ?? "";
+    if (ch === "(") depth++;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    const isWord = /[A-Za-z_]/.test(ch) || inWord && /[0-9$]/.test(ch);
+    if (isWord && !inWord && depth === 0) count++;
+    if (!isWord && inWord && count === n) return i2;
+    inWord = isWord;
+  }
+  return masked.length;
+}
+function dangers(script) {
+  const out = [];
+  for (const [statementIndex, statement] of splitStatements(script).entries()) {
+    const reason = classify(statement.text);
+    if (reason) out.push({ statementIndex, reason, snippet: snippetOf(statement.text) });
+  }
+  return out;
+}
+function writesIn(script) {
+  const readish = /* @__PURE__ */ new Set(["select", "with", "values", "table", "show", "explain", "set", "reset", "begin", "start", "commit", "rollback", "end", "abort", "savepoint", "release", "discard", "listen", "unlisten", "fetch", "declare", "close", "move", "prepare", "deallocate"]);
+  return splitStatements(script).filter((s) => {
+    const { verb } = mainVerb(topLevel(maskLiterals(s.text)));
+    return verb !== "" && !readish.has(verb);
+  }).length;
+}
+
 // src/editor/main.ts
 var $2 = (id) => document.getElementById(id);
 var picker = $2("connection");
@@ -24190,7 +24396,19 @@ async function main() {
       text = state.doc.toString();
       base3 = 0;
     }
+    const target = current;
+    const found = target.production ? dangers(text) : [];
+    if (found.length && !await confirmDangers(target.name, found)) {
+      results.reset();
+      results.message("Not run: cancelled at the production confirmation.", "muted");
+      results.finish();
+      view.focus();
+      return true;
+    }
     results.reset();
+    if (target.readOnly && writesIn(text) > 0) {
+      results.message("This connection is read-only: the server will refuse statements that change data.", "muted");
+    }
     totalRows = 0;
     setText(rowsEl, "");
     setText(timeEl, "");
@@ -24198,7 +24416,7 @@ async function main() {
     const started = await request(
       orca.plugin.request(
         "pg.query.run",
-        { tabId: TAB_ID, profileId: current.id, sql: text, baseOffset: base3, autocommit: autocommitBox?.checked !== false },
+        { tabId: TAB_ID, profileId: target.id, sql: text, baseOffset: base3, autocommit: autocommitBox?.checked !== false, confirm: found.length > 0 },
         { timeoutMs: 6e4 }
       )
     );
@@ -24326,6 +24544,7 @@ async function main() {
     if (next?.id === current?.id && (next !== null || wanted === null)) return;
     current = next;
     tx = "idle";
+    if (autocommitBox) autocommitBox.checked = !next?.production;
     updateTx();
     renderPicker();
     renderBadges();

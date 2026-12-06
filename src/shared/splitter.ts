@@ -129,6 +129,26 @@ export function stripComments(sql: string): string {
   return out
 }
 
+/**
+ * The text with every comment, string, quoted identifier and dollar-quoted body replaced by spaces
+ * (same length, so offsets still line up). Keyword checks then only ever see real SQL keywords.
+ */
+export function maskLiterals(sql: string): string {
+  let out = ''
+  let i = 0
+  while (i < sql.length) {
+    const after = skip(sql, i)
+    if (after !== i) {
+      out += ' '.repeat(after - i)
+      i = after
+      continue
+    }
+    out += sql[i]
+    i++
+  }
+  return out
+}
+
 /** The first word of a statement, lower-cased (`with`, `select`, `begin`…), ignoring comments and `(`. */
 export function firstKeyword(sql: string): string {
   const text = stripComments(sql).replace(/^[\s(]+/, '')

@@ -4890,7 +4890,7 @@ function helper(before, x, o) {
   return kind ? builders[kind](x.first, x.rest, o) : identifiers(typeof x.first === "string" ? [x.first].concat(x.rest) : x.first, o);
 }
 function context(sql) {
-  const words = [];
+  const words2 = [];
   let i = sql.length - 1, depth = 0, cuts, cut;
   const dashes = [];
   for (let j = sql.indexOf("--"); j > -1; j = sql.indexOf("--", j + 2))
@@ -4904,7 +4904,7 @@ function context(sql) {
     } else if (c2 === "(") {
       if (depth === 0) {
         const word2 = previous(sql, i - 1);
-        if (words.length === 0)
+        if (words2.length === 0)
           return word2 === "in" || word2 === "values" ? word2 : word2 && !clauses[word2] && !stops.has(word2) ? "call" : "select";
         return "select";
       }
@@ -4918,10 +4918,10 @@ function context(sql) {
       i--;
       if (sql[i] === ".")
         i--;
-      else if (depth === 0 && c2 === '"' && sql[end + 1] === "." && words.length)
-        words[words.length - 1] = sql.slice(i + 1, end + 1) + words[words.length - 1];
+      else if (depth === 0 && c2 === '"' && sql[end + 1] === "." && words2.length)
+        words2[words2.length - 1] = sql.slice(i + 1, end + 1) + words2[words2.length - 1];
       else if (depth === 0 && c2 === '"')
-        words.push(sql.slice(i + 1, end + 1));
+        words2.push(sql.slice(i + 1, end + 1));
     } else if (isWord(c2)) {
       const end = i + 1;
       while (i >= 0 && (isWord(sql[i]) || sql[i] === "."))
@@ -4930,10 +4930,10 @@ function context(sql) {
       if (word2 && clauses[word2])
         return clauses[word2];
       if (word2 === "into")
-        return insert_into(words, sql, i) ? "insert" : null;
+        return insert_into(words2, sql, i) ? "insert" : null;
       if (word2 && stops.has(word2))
         return null;
-      word2 && words.push(word2);
+      word2 && words2.push(word2);
     } else if (c2 === "/" && sql[i - 1] === "*") {
       i -= 2;
       for (let n = 1; i > 0 && n; )
@@ -4994,8 +4994,8 @@ function previous(sql, i) {
     i--;
   return sql.slice(i + 1, end).toLowerCase();
 }
-function insert_into(words, sql, i) {
-  const target = words.length === 1 || words.length === 3 && words[1] === "as";
+function insert_into(words2, sql, i) {
+  const target = words2.length === 1 || words2.length === 3 && words2[1] === "as";
   return target && previous(sql, i) === "insert";
 }
 function valuesBuilder(first, columns3, o) {
@@ -19314,6 +19314,9 @@ var ERROR_MESSAGES = {
   server_error: "The server returned an error.",
   cancelled: "Cancelled.",
   busy: "A query is already running in this tab. Stop it first.",
+  confirm_required: "This production script has statements that need confirming first.",
+  read_only_violation: "This connection is read-only, so statements that turn read-only mode off are refused.",
+  too_many_sessions: "Too many Query Tool tabs are connected. Close some first.",
   no_session: "This tab has no open session. Run a query first.",
   internal: "Something went wrong inside the plugin."
 };
@@ -19382,8 +19385,11 @@ function azArgs(scope, tenant) {
   if (t && t !== "organizations") args.push("--tenant", t);
   return args;
 }
-function azCommand(args, platform = process.platform) {
-  return platform === "win32" ? { file: "cmd.exe", args: ["/d", "/s", "/c", "az", ...args] } : { file: "az", args };
+function azCommand(args, platform = process.platform, systemRoot = process.env.SystemRoot ?? "C:\\Windows") {
+  return platform === "win32" ? { file: `${systemRoot}\\System32\\cmd.exe`, args: ["/d", "/s", "/c", "az", ...args] } : { file: "az", args };
+}
+function azWorkingDir(platform = process.platform, systemRoot = process.env.SystemRoot ?? "C:\\Windows") {
+  return platform === "win32" ? `${systemRoot}\\System32` : void 0;
 }
 function parseAzOutput(stdout) {
   let parsed;
@@ -19409,7 +19415,8 @@ function mapAzFailure(error2) {
   return new StudioError("entra_failed", { detail: "The Azure CLI could not get a token." });
 }
 var defaultExec = (file, args) => new Promise((resolve, reject) => {
-  execFile(file, args, { timeout: 3e4, maxBuffer: 1024 * 1024, windowsHide: true, encoding: "utf8" }, (error2, stdout, stderr) => {
+  const cwd = azWorkingDir();
+  execFile(file, args, { timeout: 3e4, maxBuffer: 1024 * 1024, windowsHide: true, encoding: "utf8", ...cwd ? { cwd } : {} }, (error2, stdout, stderr) => {
     if (error2) reject(Object.assign(error2, { stderr }));
     else resolve({ stdout, stderr });
   });
@@ -19479,14 +19486,21 @@ var TokenService = class {
     if (!clientId) throw new StudioError("entra_not_configured");
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new StudioError("entra_failed", { detail: "Microsoft sign-in did not start." })), URL_WAIT_MS);
+      let refused2 = false;
       browser.interactive(clientId, tenant, scope, profile.user, async (url) => {
         clearTimeout(timer);
         if (!url.startsWith("https://login.microsoftonline.com/")) {
+          refused2 = true;
           reject(new StudioError("entra_failed", { detail: "Unexpected sign-in address." }));
           return;
         }
         resolve(url);
       }).then((token) => {
+        if (refused2) {
+          void browser.removeAccount(profile.user).catch(() => {
+          });
+          return;
+        }
         this.#cache.set(this.#key(profile, scope, tenant), token);
         onDone({ profileId: profile.id, ok: true });
       }).catch((error2) => {
@@ -19515,7 +19529,9 @@ function secretsCachePlugin(secrets) {
       if (data) context4.tokenCache.deserialize(data);
     },
     async afterCacheAccess(context4) {
-      if (context4.cacheHasChanged) await secrets.set(MSAL_CACHE_KEY, context4.tokenCache.serialize());
+      if (!context4.cacheHasChanged) return;
+      if (await secrets.protection() !== "os-keyring") return;
+      await secrets.set(MSAL_CACHE_KEY, context4.tokenCache.serialize());
     }
   };
 }
@@ -19587,6 +19603,15 @@ var BrowserAuth = class {
     } catch (error2) {
       if (error2 instanceof StudioError) throw error2;
       throw new StudioError("entra_failed", { detail: "The browser sign-in did not complete." });
+    }
+  }
+  /** Forgets one account (and its refresh token), e.g. after a sign-in that should not have happened. */
+  async removeAccount(username) {
+    if (!this.#app) return;
+    const cache = this.#app.pca.getTokenCache();
+    const wanted = username.toLowerCase();
+    for (const account of await cache.getAllAccounts()) {
+      if (account.username.toLowerCase() === wanted) await cache.removeAccount(account);
     }
   }
   /** Forgets every Microsoft account and refresh token PostgreSQL Studio holds. */
@@ -20173,12 +20198,167 @@ function stripComments(sql) {
   }
   return out;
 }
+function maskLiterals(sql) {
+  let out = "";
+  let i = 0;
+  while (i < sql.length) {
+    const after2 = skip2(sql, i);
+    if (after2 !== i) {
+      out += " ".repeat(after2 - i);
+      i = after2;
+      continue;
+    }
+    out += sql[i];
+    i++;
+  }
+  return out;
+}
 function firstKeyword(sql) {
   const text5 = stripComments(sql).replace(/^[\s(]+/, "");
   return (/^[A-Za-z_]+/.exec(text5)?.[0] ?? "").toLowerCase();
 }
-function isRowQuery(sql) {
-  return ["select", "with", "values", "table", "show", "explain"].includes(firstKeyword(sql));
+
+// src/shared/danger.ts
+function words(masked) {
+  const out = [];
+  let depth = 0;
+  let word2 = "";
+  const flush2 = () => {
+    if (word2) out.push({ word: word2.toLowerCase(), depth });
+    word2 = "";
+  };
+  for (const ch of masked) {
+    if (ch === "(") {
+      flush2();
+      depth++;
+    } else if (ch === ")") {
+      flush2();
+      depth = Math.max(0, depth - 1);
+    } else if (/[A-Za-z_]/.test(ch) || word2 && /[0-9$]/.test(ch)) word2 += ch;
+    else flush2();
+  }
+  flush2();
+  return out;
+}
+var topLevel = (masked) => words(masked).filter((w) => w.depth === 0).map((w) => w.word);
+function mainVerb(top) {
+  if (top[0] !== "with") return { verb: top[0] ?? "", at: 0 };
+  const verbs = /* @__PURE__ */ new Set(["select", "insert", "update", "delete", "merge", "values", "table"]);
+  const at = top.findIndex((w, i) => i > 0 && verbs.has(w));
+  return at === -1 ? { verb: "with", at: 0 } : { verb: top[at] ?? "", at };
+}
+var snippetOf = (text5) => {
+  const one2 = text5.replace(/\s+/g, " ").trim();
+  return one2.length > 140 ? `${one2.slice(0, 140)}…` : one2;
+};
+function explained(statement2) {
+  const masked = maskLiterals(statement2);
+  const m = /^\s*explain\b\s*(\((?:[^()]*)\))?\s*((?:analy[sz]e|verbose)\b\s*)*/i.exec(masked);
+  if (!m) return null;
+  const options = (m[0] ?? "").toLowerCase();
+  if (!/\banaly[sz]e\b/.test(options) || /\banaly[sz]e\s+(false|off|0)\b/.test(options)) return null;
+  return statement2.slice(m[0].length);
+}
+function classify(statement2) {
+  const masked = maskLiterals(statement2);
+  const nested = words(masked).some(
+    (w) => w.depth > 0 && (w.word === "delete" || w.word === "update" || w.word === "merge" || w.word === "truncate")
+  );
+  if (/\b(standard_conforming_strings|backslash_quote)\b/i.test(stripComments(statement2))) {
+    return "Changes how strings are read (standard_conforming_strings / backslash_quote)";
+  }
+  return classifyMain(statement2, masked) ?? (nested ? "Data-modifying statement inside WITH or a subquery" : null);
+}
+function classifyMain(statement2, masked) {
+  const top = topLevel(masked);
+  const { verb, at } = mainVerb(top);
+  const rest = top.slice(at + 1);
+  switch (verb) {
+    case "drop":
+      return `DROP ${rest[0]?.toUpperCase() ?? ""}`.trim();
+    case "truncate":
+      return "TRUNCATE (deletes every row)";
+    case "alter":
+      return `ALTER ${rest[0]?.toUpperCase() ?? ""}`.trim();
+    case "delete":
+      return rest.includes("where") ? null : "DELETE without WHERE (deletes every row)";
+    case "update":
+      return rest.includes("where") ? null : "UPDATE without WHERE (changes every row)";
+    case "merge":
+      return "MERGE (can change or delete rows)";
+    case "grant":
+    case "revoke":
+      return `${verb.toUpperCase()} (changes permissions)`;
+    case "reindex":
+    case "cluster":
+      return `${verb.toUpperCase()} (locks tables)`;
+    case "vacuum":
+      return rest.includes("full") ? "VACUUM FULL (locks tables)" : null;
+    case "create":
+      return rest[0] === "or" && rest[1] === "replace" ? "CREATE OR REPLACE (overwrites an existing object)" : null;
+    case "do":
+    case "call":
+    case "execute":
+      return `${verb.toUpperCase()} (runs code that cannot be checked in advance)`;
+    case "copy":
+      return rest.includes("from") ? "COPY FROM (loads rows into a table)" : null;
+    case "prepare": {
+      const as = top.indexOf("as");
+      const body = as === -1 ? null : statement2.slice(nthWordEnd(masked, as));
+      const inner = body ? classify(body) : null;
+      return inner ? `PREPARE of ${inner}` : null;
+    }
+    case "explain": {
+      const runs = explained(statement2);
+      const inner = runs ? classify(runs) : null;
+      return inner ? `EXPLAIN ANALYZE runs it: ${inner}` : null;
+    }
+    default:
+      return null;
+  }
+}
+function nthWordEnd(masked, n) {
+  let depth = 0;
+  let count = -1;
+  let inWord = false;
+  for (let i = 0; i < masked.length; i++) {
+    const ch = masked[i] ?? "";
+    if (ch === "(") depth++;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    const isWord2 = /[A-Za-z_]/.test(ch) || inWord && /[0-9$]/.test(ch);
+    if (isWord2 && !inWord && depth === 0) count++;
+    if (!isWord2 && inWord && count === n) return i;
+    inWord = isWord2;
+  }
+  return masked.length;
+}
+function dangers(script) {
+  const out = [];
+  for (const [statementIndex, statement2] of splitStatements(script).entries()) {
+    const reason = classify(statement2.text);
+    if (reason) out.push({ statementIndex, reason, snippet: snippetOf(statement2.text) });
+  }
+  return out;
+}
+function readOnlyBypass(script) {
+  for (const [statementIndex, statement2] of splitStatements(script).entries()) {
+    const text5 = stripComments(statement2.text).toLowerCase();
+    const masked = maskLiterals(statement2.text).toLowerCase();
+    const reason = /\btransaction_read_only\b|\bdefault_transaction_read_only\b/.test(text5) || /\bread\s+write\b/.test(masked) ? "Turns off read-only mode" : (
+      // A setting name can be built from pieces, so any set_config call is refused on read-only.
+      /\bset_config\s*\(/.test(text5) ? "Calls set_config (can turn off read-only mode)" : (
+        // Dynamic SQL inside DO can do the same; refuse DO blocks that EXECUTE built-up text.
+        /^\s*do\b/.test(masked) && /\bexecute\b/.test(text5) ? "DO block with dynamic EXECUTE (can turn off read-only mode)" : null
+      )
+    );
+    if (reason) return { statementIndex, reason, snippet: snippetOf(statement2.text) };
+  }
+  return null;
+}
+function mayReturnRows(statement2) {
+  const top = topLevel(maskLiterals(statement2));
+  const { verb } = mainVerb(top);
+  return ["select", "values", "table", "show", "explain", "fetch", "execute"].includes(verb) || top.includes("returning") || top[0] === "with";
 }
 
 // src/worker/db/runner.ts
@@ -20186,6 +20366,7 @@ var BATCH = 500;
 var MAX_PAGE_ROWS = 1e3;
 var MAX_CELL_CHARS = 1e4;
 var MAX_PAGE_BYTES = 700 * 1024;
+var MAX_RESULT_CHARS = 64 * 1024 * 1024;
 var TYPE_NAMES = {
   16: "boolean",
   17: "bytea",
@@ -20247,6 +20428,25 @@ function nextTxState(state, command, statement2) {
   if (tag === "COMMIT" || tag === "PREPARE TRANSACTION" || tag === "COMMIT PREPARED" || tag === "ROLLBACK PREPARED") return "idle";
   return state;
 }
+var MemoryBudget = class {
+  used = 0;
+  limit;
+  constructor(limit3) {
+    this.limit = limit3;
+  }
+  reserve(chars) {
+    if (this.used + chars > this.limit) return false;
+    this.used += chars;
+    return true;
+  }
+  release(chars) {
+    this.used = Math.max(0, this.used - chars);
+  }
+};
+function commandOf(statement2) {
+  const word2 = firstKeyword(statement2).toUpperCase();
+  return word2 === "WITH" || word2 === "VALUES" || word2 === "TABLE" ? "SELECT" : word2 || "SELECT";
+}
 var QuerySession = class {
   profileId;
   #sql;
@@ -20255,8 +20455,12 @@ var QuerySession = class {
   tx = "idle";
   #running = null;
   #latest = null;
-  constructor(driver, profile, password2, statementTimeoutMs) {
+  #budget;
+  /** Characters this session's latest run holds in the shared budget. */
+  #held = 0;
+  constructor(driver, profile, password2, statementTimeoutMs, budget = new MemoryBudget(MAX_RESULT_CHARS)) {
     this.profileId = profile.id;
+    this.#budget = budget;
     const options = connectionOptions(profile, password2, 1);
     if (statementTimeoutMs > 0) options.connection.statement_timeout = String(statementTimeoutMs);
     options.onnotice = (notice) => {
@@ -20291,6 +20495,8 @@ var QuerySession = class {
     const running = { runId, cancelled: false, cancel: () => {
     } };
     this.#running = running;
+    this.#budget.release(this.#held);
+    this.#held = 0;
     this.#latest = { runId, results: [] };
     const started = Date.now();
     const statements = splitStatements(script);
@@ -20304,7 +20510,7 @@ var QuerySession = class {
         this.#notices.length = 0;
         const t0 = Date.now();
         try {
-          const stored = isRowQuery(statement2.text) ? await this.#cursorQuery(statement2.text, rowLimit, running) : await this.#plainQuery(statement2.text, rowLimit, running);
+          const stored = mayReturnRows(statement2.text) ? await this.#cursorQuery(statement2.text, rowLimit, running) : await this.#plainQuery(statement2.text, rowLimit, running);
           this.tx = nextTxState(this.tx, stored.result.command, statement2.text);
           stored.result.index = index;
           stored.result.ms = Date.now() - t0;
@@ -20330,22 +20536,32 @@ var QuerySession = class {
     running.cancel = () => void query2.cancel();
     const rows = [];
     let truncated = false;
+    let chars = 0;
     let columns3;
     for await (const batch of query2.cursor(BATCH)) {
       columns3 ??= batch.columns;
       for (const row of batch) {
-        if (rows.length >= rowLimit) {
+        if (rows.length >= rowLimit || chars > MAX_RESULT_CHARS) {
           truncated = true;
           break;
         }
-        rows.push(row.map(text3));
+        const values2 = row.map(text3);
+        let size = 0;
+        for (const v of values2) size += (v?.length ?? 0) + 1;
+        if (!this.#budget.reserve(size)) {
+          truncated = true;
+          break;
+        }
+        this.#held += size;
+        chars += size;
+        rows.push(values2);
       }
       if (truncated) break;
     }
     columns3 ??= query2.statement?.columns;
     return {
       rows,
-      result: { index: 0, command: "SELECT", count: rows.length, columns: await this.#columns(columns3), rowCount: rows.length, truncated, ms: 0 }
+      result: { index: 0, command: commandOf(statement2), count: truncated ? null : rows.length, columns: await this.#columns(columns3), rowCount: rows.length, truncated, ms: 0 }
     };
   }
   async #plainQuery(statement2, rowLimit, running) {
@@ -20353,7 +20569,18 @@ var QuerySession = class {
     running.cancel = () => void query2.cancel();
     const result = await query2;
     const all = Array.isArray(result) ? result : [];
-    const rows = all.slice(0, rowLimit).map((row) => row.map(text3));
+    const rows = [];
+    let truncatedByBudget = false;
+    for (const row of all.slice(0, rowLimit)) {
+      const values2 = row.map(text3);
+      const size = values2.reduce((n, v) => n + (v?.length ?? 0) + 1, 0);
+      if (!this.#budget.reserve(size)) {
+        truncatedByBudget = true;
+        break;
+      }
+      this.#held += size;
+      rows.push(values2);
+    }
     return {
       rows,
       result: {
@@ -20362,7 +20589,7 @@ var QuerySession = class {
         count: typeof result.count === "number" ? result.count : null,
         columns: await this.#columns(result.columns),
         rowCount: rows.length,
-        truncated: all.length > rowLimit,
+        truncated: truncatedByBudget || all.length > rowLimit,
         ms: 0
       }
     };
@@ -20408,6 +20635,8 @@ var QuerySession = class {
   async close() {
     this.cancel();
     this.#latest = null;
+    this.#budget.release(this.#held);
+    this.#held = 0;
     await this.#sql.end({ timeout: 2 }).catch(() => {
     });
   }
@@ -20531,6 +20760,7 @@ function validateDraft(input) {
     production: bool2(p2, "production"),
     color: oneOf(p2.color, COLORS, "color")
   };
+  if (draft.auth.kind === "entra" && draft.tls.mode === "disable") bad("tls.mode", "Microsoft Entra ID sign-in needs TLS.");
   if (p2.id !== void 0) {
     if (typeof p2.id !== "string" || !/^[0-9a-f-]{36}$/.test(p2.id)) bad("id");
     draft.id = p2.id;
@@ -20674,6 +20904,18 @@ function createRuntime(orca, deps = {}) {
     if (saved === null) throw new StudioError("password_required");
     return saved;
   };
+  const generations = /* @__PURE__ */ new Map();
+  const generation = (id) => generations.get(id) ?? 0;
+  const bumpGeneration = (id) => void generations.set(id, generation(id) + 1);
+  const saving = /* @__PURE__ */ new Set();
+  const secretFor = (profile, created) => {
+    return async () => {
+      if (saving.has(profile.id) || generation(profile.id) !== created) {
+        throw new StudioError("not_found", { detail: "The connection settings changed; try again." });
+      }
+      return passwordFor(profile, sessionPasswords.get(profile.id));
+    };
+  };
   orca.panels.handle("pg.state", async () => ({
     version: VERSION,
     connected: state.connected,
@@ -20691,24 +20933,39 @@ function createRuntime(orca, deps = {}) {
       }
       const before = draft.id ? await profiles.get(draft.id) : null;
       const moved = before !== null && destinationChanged(before, draft);
-      const saved = await profiles.save(draft);
-      if (!remember || newPassword === null || moved && typeof newPassword !== "string") {
-        await keys.forgetPassword(saved.id);
-      } else if (typeof newPassword === "string") await keys.savePassword(saved.id, newPassword);
-      await closeProfile(saved.id);
-      changed("profiles");
-      return view2(saved);
+      if (draft.id) {
+        saving.add(draft.id);
+        bumpGeneration(draft.id);
+      }
+      try {
+        const saved = await profiles.save(draft);
+        if (!remember || newPassword === null || moved && typeof newPassword !== "string") {
+          await keys.forgetPassword(saved.id);
+        } else if (typeof newPassword === "string") await keys.savePassword(saved.id, newPassword);
+        await closeProfile(saved.id);
+        bumpGeneration(saved.id);
+        changed("profiles");
+        return view2(saved);
+      } finally {
+        if (draft.id) saving.delete(draft.id);
+      }
     })
   );
   orca.panels.handle(
     "pg.profiles.delete",
     (input) => settle(async () => {
       const id = typeof input?.id === "string" ? input.id : "";
-      await profiles.delete(id);
-      await keys.forgetPassword(id);
-      await closeProfile(id);
-      changed("profiles");
-      return null;
+      saving.add(id);
+      bumpGeneration(id);
+      try {
+        await profiles.delete(id);
+        await keys.forgetPassword(id);
+        await closeProfile(id);
+        changed("profiles");
+        return null;
+      } finally {
+        saving.delete(id);
+      }
     })
   );
   orca.panels.handle(
@@ -20761,9 +21018,11 @@ function createRuntime(orca, deps = {}) {
   );
   const openPool = async (profileId, database, given) => {
     if (!pools) throw new StudioError("internal");
-    const profile = await profiles.get(typeof profileId === "string" ? profileId : "");
+    const id = typeof profileId === "string" ? profileId : "";
+    const created = generation(id);
+    const profile = await profiles.get(id);
     if (typeof given === "string" && given !== "") sessionPasswords.set(profile.id, given);
-    const secret = () => passwordFor(profile, sessionPasswords.get(profile.id));
+    const secret = secretFor(profile, created);
     await secret();
     return { profile, sql: await pools.get(profile, database ?? profile.database, secret) };
   };
@@ -20813,6 +21072,8 @@ function createRuntime(orca, deps = {}) {
       }
     })
   );
+  const MAX_SESSIONS = 20;
+  const budget = new MemoryBudget(256 * 1024 * 1024);
   const TAB_ID = /^[A-Za-z0-9-]{8,64}$/;
   const MAX_SCRIPT = 60 * 1024;
   const tabIdOf = (value2) => {
@@ -20837,22 +21098,48 @@ function createRuntime(orca, deps = {}) {
       const script = typeof input?.sql === "string" ? input.sql : "";
       if (script.length > MAX_SCRIPT) throw new StudioError("invalid_profile", { field: "sql", detail: "Scripts over 60 KB cannot be run from the editor yet." });
       const baseOffset = Number.isInteger(input?.baseOffset) && (input?.baseOffset ?? -1) >= 0 ? input?.baseOffset : 0;
-      const profile = await profiles.get(typeof input?.profileId === "string" ? input.profileId : "");
+      const requestedId = typeof input?.profileId === "string" ? input.profileId : "";
+      const created = generation(requestedId);
+      const profile = await profiles.get(requestedId);
       const settings = orca.grantedCapabilities.includes("settings:own") ? await orca.settings.get() : {};
       const rowLimit = Math.max(1, numberSetting(settings, "rowLimit", 1e3, 1e6));
       const timeoutSec = profile.production ? numberSetting(settings, "productionStatementTimeoutSec", 60, 86400) : numberSetting(settings, "statementTimeoutSec", 0, 86400);
+      if (profile.production && input?.confirm !== true) {
+        const found = dangers(script);
+        if (found.length) {
+          throw new StudioError("confirm_required", {
+            detail: found.map((d2) => `statement ${d2.statementIndex + 1}: ${d2.reason}`).join("; ")
+          });
+        }
+      }
+      if (profile.readOnly) {
+        const bypass = readOnlyBypass(script);
+        if (bypass) {
+          throw new StudioError("read_only_violation", { detail: `statement ${bypass.statementIndex + 1}: ${bypass.snippet}` });
+        }
+      }
       let session = sessions.get(tabId);
       if (session && session.profileId !== profile.id) {
-        await closeSession(tabId);
+        const old = session;
+        sessions.delete(tabId);
+        void old.close();
         session = void 0;
       }
       if (session?.running) throw new StudioError("busy");
       if (!session) {
-        const secret = () => passwordFor(profile, sessionPasswords.get(profile.id));
-        await secret();
-        session = new QuerySession(deps.driver, profile, secret, timeoutSec * 1e3);
-        sessions.set(tabId, session);
+        if (sessions.size >= MAX_SESSIONS) throw new StudioError("too_many_sessions");
+        const fresh = new QuerySession(deps.driver, profile, secretFor(profile, created), timeoutSec * 1e3, budget);
+        session = fresh;
+        sessions.set(tabId, fresh);
         countChanged();
+        try {
+          await secretFor(profile, created)();
+        } catch (error2) {
+          if (sessions.get(tabId) === fresh) sessions.delete(tabId);
+          await fresh.close();
+          countChanged();
+          throw error2;
+        }
       }
       const runId = `run-${++runCounter}`;
       const statements = splitStatements(script).length;
