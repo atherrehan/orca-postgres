@@ -20,6 +20,8 @@ import { KeyStore, type SecretsPort } from './keystore.ts'
 import { ProfileStore, validateDraft } from './profiles.ts'
 import { splitStatements } from '../shared/splitter.ts'
 import { dangers, readOnlyBypass } from '../shared/danger.ts'
+import { qualified, selectTop } from '../shared/sql.ts'
+import { createQueryFile, queryFileText } from './files.ts'
 
 export type RuntimeDeps = {
   /** postgres.js; main.ts passes the real one, tests pass nothing or a fake. */
@@ -343,6 +345,44 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
       } catch (error) {
         throw mapError(error)
       }
+    })
+  )
+
+  /** The focused workspace's id and folder, when it is on this computer. */
+  const focusedWorkspace = async (): Promise<{ id: string; root: string }> => {
+    const granted = orca.grantedCapabilities
+    if (!granted.includes('workspace:read') || !granted.includes('workspace:write')) throw new StudioError('permission_needed')
+    const context = await orca.host.call('workspace.readContext')
+    const id = context?.workspaceId
+    if (!id) throw new StudioError('no_workspace')
+    const { workspaces } = await orca.host.call('workspace.list')
+    const row = workspaces.find((w) => w.id === id)
+    if (!row) throw new StudioError('no_workspace')
+    if (row.hostId !== null && row.hostId !== 'local') throw new StudioError('workspace_unsupported')
+    return { id, root: row.path }
+  }
+
+  orca.panels.handle('pg.editor.open', (input) =>
+    settle(async () => {
+      if (typeof input?.id !== 'string') throw new StudioError('not_found')
+      const mode = input.mode === 'data' ? 'data' : input.mode === 'query' ? 'query' : null
+      if (!mode) throw new StudioError('invalid_profile', { field: 'mode' })
+      const ref = validateRef(input.ref)
+      if (mode === 'data' && ref.kind !== 'relation') throw new StudioError('invalid_profile', { field: 'ref' })
+      const profile = await profiles.get(input.id)
+      const sql =
+        ref.kind === 'relation'
+          ? mode === 'data'
+            ? selectTop(ref.schema, ref.name)
+            : `SELECT * FROM ${qualified(ref.schema, ref.name)}\n-- WHERE <condition>\nLIMIT 100;\n`
+          : ref.kind === 'server'
+            ? 'select version();\n'
+            : '\n'
+      const stem = ref.kind === 'relation' ? ref.name : ref.kind === 'server' ? profile.name : ref.kind === 'database' ? ref.db : ref.schema
+      const workspace = await focusedWorkspace()
+      const path = await createQueryFile(workspace.root, stem, queryFileText(profile.name, databaseOf(ref), sql))
+      await orca.host.call('editor.open', { workspaceId: workspace.id, path })
+      return { path }
     })
   )
 

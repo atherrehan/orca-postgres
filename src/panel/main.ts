@@ -82,6 +82,7 @@ async function renderBrowser(): Promise<void> {
         safely(orca.plugin.request('pg.browser.connect', password ? { id, password } : { id }, { timeoutMs: REQUEST_TIMEOUT })),
       disconnect: (id) => safely(orca.plugin.request('pg.browser.disconnect', { id })),
       children: (id, ref) => safely(orca.plugin.request('pg.browser.children', { id, ref }, { timeoutMs: REQUEST_TIMEOUT })),
+      open: (id, ref, mode) => safely(orca.plugin.request('pg.editor.open', { id, ref, mode })),
       manage: () => void renderList()
     }),
     footer

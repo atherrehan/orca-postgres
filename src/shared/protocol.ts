@@ -186,6 +186,8 @@ declare module 'orca' {
     'pg.browser.children': { input: { id: string; ref: NodeRef }; output: Result<TreeChildren> }
     /** Tables and columns of a profile's database, for autocompletion in the Query Tool. */
     'pg.editor.schema': { input: { id: string; database?: string }; output: Result<CompletionSchema> }
+    /** Creates a query file for a tree node in the focused workspace and opens it in the Query Tool. */
+    'pg.editor.open': { input: { id: string; ref: NodeRef; mode: 'query' | 'data' }; output: Result<{ path: string }> }
     /** Starts running SQL in a Query Tool tab's own session; progress arrives as `pg.query.event`. */
     'pg.query.run': { input: RunInput; output: Result<{ runId: string; statements: number }> }
     /** Cancels the running statement of a tab. */

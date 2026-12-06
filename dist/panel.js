@@ -488,13 +488,27 @@ function setStatus(row, kind, text, depth) {
 function nodeActions(row) {
   return row.element.querySelector(".node-actions");
 }
+function openButton(label, row, depth, open) {
+  return button(label, () => {
+    setStatus(row, "muted", "Opening…", depth);
+    void open().then((result) => setStatus(row, result.ok ? "" : "error", result.ok ? "" : describeError(result.error), depth));
+  }, "mini");
+}
 function childRow(profileId, node, depth, actions) {
   const row = rowShell(depth, GLYPH[node.icon], node.label, node.detail, node.ref !== void 0);
   const bar = nodeActions(row);
+  const ref = node.ref;
+  if (ref && ref.kind === "relation") {
+    bar.append(
+      openButton("View Data", row, depth, () => actions.open(profileId, ref, "data")),
+      openButton("Query Tool", row, depth, () => actions.open(profileId, ref, "query"))
+    );
+  } else if (ref && (ref.kind === "database" || ref.kind === "schema")) {
+    bar.append(openButton("Query Tool", row, depth, () => actions.open(profileId, ref, "query")));
+  }
   if (node.qualified) {
     bar.append(button("Copy name", () => copyText(node.qualified ?? ""), "mini"));
   }
-  const ref = node.ref;
   if (ref && ref.kind === "relation") {
     bar.append(button("Copy SELECT", () => copyText(selectTop(ref.schema, ref.name)), "mini"));
   }
@@ -598,6 +612,7 @@ function serverRow(profile, connected, actions) {
   );
   const bar = nodeActions(row);
   bar.append(
+    openButton("Query Tool", row, 0, () => actions.open(profile.id, { kind: "server" }, "query")),
     button("Refresh", () => expander.reload(), "mini"),
     button("Disconnect", () => {
       void actions.disconnect(profile.id).then(() => {
@@ -683,6 +698,7 @@ async function renderBrowser() {
       connect: (id, password) => safely(orca.plugin.request("pg.browser.connect", password ? { id, password } : { id }, { timeoutMs: REQUEST_TIMEOUT })),
       disconnect: (id) => safely(orca.plugin.request("pg.browser.disconnect", { id })),
       children: (id, ref) => safely(orca.plugin.request("pg.browser.children", { id, ref }, { timeoutMs: REQUEST_TIMEOUT })),
+      open: (id, ref, mode) => safely(orca.plugin.request("pg.editor.open", { id, ref, mode })),
       manage: () => void renderList()
     }),
     footer

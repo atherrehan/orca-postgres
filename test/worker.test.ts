@@ -1,5 +1,8 @@
 // The real worker wiring over Orca's mock host. Connections are faked: no network here.
 // The "real main" test loads the built bundle (dist/worker.mjs), so it checks what actually ships.
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
 // @ts-ignore -- the bundle has no type declarations; its shape is checked below.
@@ -241,4 +244,73 @@ test('destinationChanged', () => {
 
 test('status text', () => {
   assert.equal(statusText(2), 'PG: 2 connected')
+})
+
+/** A worker whose focused workspace is `root` on `hostId`, with a saved profile. */
+async function mountWithWorkspace(root: string, hostId: string | null = 'local', capabilities?: string[]) {
+  const host = mockHost({
+    ...(capabilities ? { capabilities } : {}),
+    results: {
+      'secrets.protection': { status: 'os-keyring' },
+      'workspace.readContext': { workspaceId: 'ws-1', branch: 'main', displayName: 'ws', terminals: [] },
+      'workspace.list': { workspaces: [{ id: 'ws-1', kind: 'folder', name: 'ws', path: root, branch: null, hostId }], truncated: false },
+      'editor.open': { opened: true }
+    }
+  })
+  const worker = await mountWorker({ default: (orca: OrcaWorkerApi) => createRuntime(orca, {}) }, { host })
+  const saved = await worker.request('pg.profiles.save', { profile: GOOD as never, password: PASSWORD })
+  if (!saved.ok) throw new Error('save failed')
+  return { worker, host, id: saved.data.id }
+}
+
+const TABLE = { kind: 'relation', db: 'shop', schema: 'public', name: 'orders', relkind: 'table' } as const
+
+test('pg.editor.open: View Data writes a names-only query file in .pgstudio and opens it', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'pgstudio-'))
+  try {
+    const { worker, host, id } = await mountWithWorkspace(root)
+    const result = await worker.request('pg.editor.open', { id, ref: TABLE, mode: 'data' })
+    assert.deepEqual(result, { ok: true, data: { path: '.pgstudio/orders-1.pgsql' } })
+    const text = readFileSync(join(root, '.pgstudio', 'orders-1.pgsql'), 'utf8')
+    assert.equal(text, `-- connection: ${GOOD.name}
+-- database: shop
+
+SELECT * FROM public.orders
+LIMIT 100;
+`)
+    assert.ok(!text.includes(GOOD.host) && !text.includes(GOOD.user) && !text.includes(PASSWORD))
+    assert.deepEqual(host.callsOf('editor.open'), [{ workspaceId: 'ws-1', path: '.pgstudio/orders-1.pgsql' }])
+    // The Query Tool starter runs as it is: the WHERE is a comment until the person fills it in.
+    const tool = await worker.request('pg.editor.open', { id, ref: TABLE, mode: 'query' })
+    assert.ok(tool.ok)
+    assert.match(readFileSync(join(root, '.pgstudio', 'orders-2.pgsql'), 'utf8'), /\nSELECT \* FROM public\.orders\n-- WHERE <condition>\nLIMIT 100;\n$/)
+    const query = await worker.request('pg.editor.open', { id, ref: { kind: 'server' }, mode: 'query' })
+    assert.ok(query.ok)
+    await worker.deactivate()
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('pg.editor.open refuses remote workspaces, missing permissions and bad input without writing', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'pgstudio-'))
+  try {
+    const remote = await mountWithWorkspace(root, 'ssh:box')
+    const r1: { ok: boolean; error?: { code: string } } = await remote.worker.request('pg.editor.open', { id: remote.id, ref: TABLE, mode: 'data' })
+    assert.equal(r1.error?.code, 'workspace_unsupported')
+    const r2: { ok: boolean; error?: { code: string } } = await remote.worker.request('pg.editor.open', { id: remote.id, ref: { kind: 'server' }, mode: 'data' })
+    assert.equal(r2.error?.code, 'invalid_profile')
+    const r3: { ok: boolean; error?: { code: string } } = await remote.worker.request('pg.editor.open', { id: remote.id, ref: TABLE, mode: 'drop' as never })
+    assert.equal(r3.error?.code, 'invalid_profile')
+    await remote.worker.deactivate()
+
+    const limited = await mountWithWorkspace(root, 'local', ['secrets:own', 'storage:own', 'settings:own'])
+    const r4: { ok: boolean; error?: { code: string } } = await limited.worker.request('pg.editor.open', { id: limited.id, ref: TABLE, mode: 'data' })
+    assert.equal(r4.error?.code, 'permission_needed')
+    assert.equal(limited.host.callsOf('editor.open').length, 0)
+    await limited.worker.deactivate()
+    assert.deepEqual(readdirSync(root), [])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

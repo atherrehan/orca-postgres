@@ -9,6 +9,8 @@ export type TreeActions = {
   connect(id: string, password?: string): Promise<Result<{ serverVersion: string }>>
   disconnect(id: string): Promise<Result<null>>
   children(id: string, ref: NodeRef): Promise<Result<TreeChildren>>
+  /** Opens a new Query Tool tab for a node: an empty query, or (`data`) its first 100 rows. */
+  open(id: string, ref: NodeRef, mode: 'query' | 'data'): Promise<Result<{ path: string }>>
   manage(): void
 }
 
@@ -57,13 +59,29 @@ function nodeActions(row: Row): HTMLElement {
   return row.element.querySelector('.node-actions') as HTMLElement
 }
 
+/** A button that opens a Query Tool tab; a failure shows under the row. */
+function openButton(label: string, row: Row, depth: number, open: () => Promise<Result<{ path: string }>>): HTMLElement {
+  return button(label, () => {
+    setStatus(row, 'muted', 'Opening…', depth)
+    void open().then((result) => setStatus(row, result.ok ? '' : 'error', result.ok ? '' : describeError(result.error), depth))
+  }, 'mini')
+}
+
 function childRow(profileId: string, node: TreeNode, depth: number, actions: TreeActions): HTMLElement {
   const row = rowShell(depth, GLYPH[node.icon], node.label, node.detail, node.ref !== undefined)
   const bar = nodeActions(row)
+  const ref = node.ref
+  if (ref && ref.kind === 'relation') {
+    bar.append(
+      openButton('View Data', row, depth, () => actions.open(profileId, ref, 'data')),
+      openButton('Query Tool', row, depth, () => actions.open(profileId, ref, 'query'))
+    )
+  } else if (ref && (ref.kind === 'database' || ref.kind === 'schema')) {
+    bar.append(openButton('Query Tool', row, depth, () => actions.open(profileId, ref, 'query')))
+  }
   if (node.qualified) {
     bar.append(button('Copy name', () => copyText(node.qualified ?? ''), 'mini'))
   }
-  const ref = node.ref
   if (ref && ref.kind === 'relation') {
     bar.append(button('Copy SELECT', () => copyText(selectTop(ref.schema, ref.name)), 'mini'))
   }
@@ -183,6 +201,7 @@ function serverRow(profile: ProfileView, connected: boolean, actions: TreeAction
 
   const bar = nodeActions(row)
   bar.append(
+    openButton('Query Tool', row, 0, () => actions.open(profile.id, { kind: 'server' }, 'query')),
     button('Refresh', () => expander.reload(), 'mini'),
     button('Disconnect', () => {
       void actions.disconnect(profile.id).then(() => {

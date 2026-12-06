@@ -4784,10 +4784,10 @@ function part(before, x, o, after2 = "") {
     o.dynamic = true;
   return isFragment(x) && x.strings === joinStrings ? joined(x.args[0], o, before, after2) : x instanceof Join ? joined(x, o, "", "") : x instanceof Builder ? helper(before, x, o) : isFragment(x) ? fragment(x, o) : x instanceof Identifier ? x.value : Array.isArray(x) && isFragment(x[0]) ? x.reduce((acc, x2) => acc + " " + fragment(x2, o), "") : value(x, o);
 }
-function joined(join, o, before, after2) {
+function joined(join2, o, before, after2) {
   let text5 = "";
-  join.items.forEach((item, i) => {
-    i > 0 && (text5 = spaced(text5, fragment(join.separator, o)));
+  join2.items.forEach((item, i) => {
+    i > 0 && (text5 = spaced(text5, fragment(join2.separator, o)));
     text5 = spaced(text5, part("", item, o));
   });
   before && text5 && !/\s$/.test(before) && !/^\s/.test(text5) && (text5 = " " + text5);
@@ -19318,6 +19318,9 @@ var ERROR_MESSAGES = {
   read_only_violation: "This connection is read-only, so statements that turn read-only mode off are refused.",
   too_many_sessions: "Too many Query Tool tabs are connected. Close some first.",
   no_session: "This tab has no open session. Run a query first.",
+  no_workspace: "Open a workspace in Orca first: query files are created in it.",
+  workspace_unsupported: "Query files can only be created in a workspace on this computer.",
+  permission_needed: "Opening query tabs needs the workspace permission. Approve PostgreSQL Studio again in the Orca plugin settings.",
   internal: "Something went wrong inside the plugin."
 };
 var StudioError = class extends Error {
@@ -19634,6 +19637,11 @@ function ident(name4) {
 }
 function qualified(schema, name4) {
   return `${ident(schema)}.${ident(name4)}`;
+}
+function selectTop(schema, name4, limit3 = 100) {
+  return `SELECT * FROM ${qualified(schema, name4)}
+LIMIT ${limit3};
+`;
 }
 var RESERVED = /* @__PURE__ */ new Set([
   "all",
@@ -20811,6 +20819,62 @@ var ProfileStore = class {
   }
 };
 
+// src/worker/files.ts
+import { lstat, mkdir, realpath, writeFile } from "node:fs/promises";
+import { isAbsolute, join, relative, sep } from "node:path";
+var QUERY_DIR = ".pgstudio";
+var MAX_FILES = 999;
+var oneLine = (text5, max2) => text5.replace(/[\r\n]/g, " ").trim().slice(0, max2);
+function queryFileText(connection2, database, sql) {
+  const lines = [`-- connection: ${oneLine(connection2, 128)}`];
+  if (database !== null) lines.push(`-- database: ${oneLine(database, 63)}`);
+  return `${lines.join("\n")}
+
+${sql}`;
+}
+function fileStem(name4) {
+  const stem = name4.replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "").slice(0, 40);
+  return stem === "" ? "query" : stem;
+}
+async function isExisting(path) {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error2) {
+    if (error2.code === "ENOENT") return false;
+    throw error2;
+  }
+}
+async function createQueryFile(root, stem, text5) {
+  if (!isAbsolute(root)) throw new StudioError("workspace_unsupported");
+  const dir = join(root, QUERY_DIR);
+  if (await isExisting(dir)) {
+    if (!(await lstat(dir)).isDirectory()) throw new StudioError("workspace_unsupported", { detail: `${QUERY_DIR} is not a folder.` });
+  } else {
+    await mkdir(dir);
+  }
+  const [realRoot, realDir] = await Promise.all([realpath(root), realpath(dir)]);
+  if (realDir !== join(realRoot, QUERY_DIR)) {
+    throw new StudioError("workspace_unsupported", { detail: `${QUERY_DIR} points outside the workspace.` });
+  }
+  await writeExclusive(join(dir, ".gitignore"), "# PostgreSQL Studio query files: never committed.\n*\n");
+  const safeStem = fileStem(stem);
+  for (let n = 1; n <= MAX_FILES; n++) {
+    const name4 = `${safeStem}-${n}.pgsql`;
+    if (await writeExclusive(join(dir, name4), text5)) return relative(root, join(dir, name4)).split(sep).join("/");
+  }
+  throw new StudioError("workspace_unsupported", { detail: `Too many ${safeStem} files in ${QUERY_DIR}; delete some.` });
+}
+async function writeExclusive(path, text5) {
+  try {
+    await writeFile(path, text5, { encoding: "utf8", flag: "wx" });
+    return true;
+  } catch (error2) {
+    if (error2.code === "EEXIST") return false;
+    throw error2;
+  }
+}
+
 // src/worker/runtime.ts
 function statusText(connected) {
   return `PG: ${connected} connected`;
@@ -21073,6 +21137,38 @@ function createRuntime(orca, deps = {}) {
       } catch (error2) {
         throw mapError(error2);
       }
+    })
+  );
+  const focusedWorkspace = async () => {
+    const granted = orca.grantedCapabilities;
+    if (!granted.includes("workspace:read") || !granted.includes("workspace:write")) throw new StudioError("permission_needed");
+    const context4 = await orca.host.call("workspace.readContext");
+    const id = context4?.workspaceId;
+    if (!id) throw new StudioError("no_workspace");
+    const { workspaces } = await orca.host.call("workspace.list");
+    const row = workspaces.find((w) => w.id === id);
+    if (!row) throw new StudioError("no_workspace");
+    if (row.hostId !== null && row.hostId !== "local") throw new StudioError("workspace_unsupported");
+    return { id, root: row.path };
+  };
+  orca.panels.handle(
+    "pg.editor.open",
+    (input) => settle(async () => {
+      if (typeof input?.id !== "string") throw new StudioError("not_found");
+      const mode = input.mode === "data" ? "data" : input.mode === "query" ? "query" : null;
+      if (!mode) throw new StudioError("invalid_profile", { field: "mode" });
+      const ref = validateRef(input.ref);
+      if (mode === "data" && ref.kind !== "relation") throw new StudioError("invalid_profile", { field: "ref" });
+      const profile = await profiles.get(input.id);
+      const sql = ref.kind === "relation" ? mode === "data" ? selectTop(ref.schema, ref.name) : `SELECT * FROM ${qualified(ref.schema, ref.name)}
+-- WHERE <condition>
+LIMIT 100;
+` : ref.kind === "server" ? "select version();\n" : "\n";
+      const stem = ref.kind === "relation" ? ref.name : ref.kind === "server" ? profile.name : ref.kind === "database" ? ref.db : ref.schema;
+      const workspace = await focusedWorkspace();
+      const path = await createQueryFile(workspace.root, stem, queryFileText(profile.name, databaseOf(ref), sql));
+      await orca.host.call("editor.open", { workspaceId: workspace.id, path });
+      return { path };
     })
   );
   const databaseName = (value2) => {
