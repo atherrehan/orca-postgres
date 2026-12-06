@@ -12,7 +12,7 @@ import {
 import type { CliTokenFn } from './auth/entra.ts'
 import { TokenService } from './auth/entra.ts'
 import { BrowserAuth, type MsalFactory } from './auth/msal.ts'
-import { children, databaseOf, validateRef } from './db/catalog.ts'
+import { children, completionSchema, databaseOf, validateRef } from './db/catalog.ts'
 import { mapError, testConnection, type Driver } from './db/connect.ts'
 import { Pools } from './db/pools.ts'
 import { KeyStore, type SecretsPort } from './keystore.ts'
@@ -275,6 +275,17 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
       const { sql } = await openPool(input?.id, databaseOf(ref))
       try {
         return await children(sql, ref)
+      } catch (error) {
+        throw mapError(error)
+      }
+    })
+  )
+
+  orca.panels.handle('pg.editor.schema', (input) =>
+    settle(async () => {
+      const { profile, sql } = await openPool(input?.id, null)
+      try {
+        return await completionSchema(sql, profile.database)
       } catch (error) {
         throw mapError(error)
       }

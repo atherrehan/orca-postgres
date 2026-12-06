@@ -108,6 +108,13 @@ export type TreeNode = {
 
 export type TreeChildren = { nodes: TreeNode[]; truncated: boolean }
 
+/** Schema → table → columns, for editor autocompletion. */
+export type CompletionSchema = {
+  database: string
+  schemas: Record<string, Record<string, string[]>>
+  truncated: boolean
+}
+
 declare module 'orca' {
   interface PluginRequests {
     'pg.state': { output: StudioState }
@@ -129,6 +136,8 @@ declare module 'orca' {
     'pg.browser.connected': { output: string[] }
     /** Children of a tree node. */
     'pg.browser.children': { input: { id: string; ref: NodeRef }; output: Result<TreeChildren> }
+    /** Tables and columns of a profile's database, for autocompletion in the Query Tool. */
+    'pg.editor.schema': { input: { id: string }; output: Result<CompletionSchema> }
   }
   interface PluginPanelEvents {
     /** Something changed (connections, profiles); panels and editors reload what they show. */

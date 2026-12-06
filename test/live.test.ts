@@ -145,6 +145,11 @@ if (!live) {
       const cols = await ask({ kind: 'relfolder', db: live.database, schema: 'spike', name: 'items', folder: 'columns' })
       assert.equal(cols.find((c) => c.label === 'id')?.icon, 'key')
     }
+    const completion = await worker.request('pg.editor.schema', { id })
+    assert.ok(completion.ok, JSON.stringify(completion))
+    if (completion.ok && schemas.some((n) => n.label === 'spike')) {
+      assert.deepEqual(completion.data.schemas.spike?.items, ['id', 'big', 'amount', 'label'])
+    }
     assert.deepEqual(await worker.request('pg.browser.connected'), [id])
     assert.equal((host.callsOf('statusBar.update') as { text?: string }[]).at(-1)?.text, 'PG: 1 connected')
     await worker.request('pg.browser.disconnect', { id })

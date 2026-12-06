@@ -4,6 +4,7 @@ import { StudioError } from '../../shared/errors.ts'
 import {
   FOLDERS,
   REL_FOLDERS,
+  type CompletionSchema,
   type NodeRef,
   type RelationKind,
   type TreeChildren,
@@ -222,6 +223,29 @@ async function constraints(sql: Sql, schema: string, relation: string): Promise<
     icon: 'constraint',
     detail: `${types[s(r.contype)] ?? s(r.contype)} · ${s(r.def).slice(0, 120)}`
   }))
+}
+
+export const MAX_COMPLETION_COLUMNS = 15_000
+
+/** Every user schema's tables, views and their columns, for autocompletion. Capped in size. */
+export async function completionSchema(sql: Sql, database: string): Promise<CompletionSchema> {
+  const rows = await sql`
+    select n.nspname, c.relname, a.attname
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+    where c.relkind in ('r', 'p', 'v', 'm', 'f') and not c.relispartition
+      and n.nspname <> 'information_schema' and n.nspname not like 'pg\\_%'
+      and has_schema_privilege(n.oid, 'USAGE')
+    order by n.nspname, c.relname, a.attnum
+    limit ${MAX_COMPLETION_COLUMNS + 1}`
+  const truncated = rows.length > MAX_COMPLETION_COLUMNS
+  const schemas: CompletionSchema['schemas'] = {}
+  for (const row of rows.slice(0, MAX_COMPLETION_COLUMNS)) {
+    const schema = (schemas[s(row.nspname)] ??= {})
+    ;(schema[s(row.relname)] ??= []).push(s(row.attname))
+  }
+  return { database, schemas, truncated }
 }
 
 /** Children of a node, read from the catalog of the node's database. */
