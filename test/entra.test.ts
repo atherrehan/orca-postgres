@@ -21,10 +21,11 @@ const profile = (source: 'azure-cli' | 'browser', user = 'Person@Example.com'): 
   color: 'none'
 })
 
-function memorySecrets(): CacheSecrets & { data: Map<string, string> } {
+function memorySecrets(protection: 'os-keyring' | 'unavailable' = 'os-keyring'): CacheSecrets & { data: Map<string, string> } {
   const data = new Map<string, string>()
   return {
     data,
+    protection: async () => protection,
     get: async (k) => data.get(k) ?? null,
     set: async (k, v) => {
       data.set(k, v)
@@ -131,10 +132,14 @@ test('browser sign-in hands over the Microsoft URL, then reports completion', as
   assert.deepEqual(msal.seen.interactive?.scopes, ['https://ossrdbms-aad.database.windows.net/.default'])
 })
 
-test('a sign-in URL that is not Microsoft is refused', async () => {
-  const msal = fakeMsal({ url: 'https://evil.example/login' })
+test('a sign-in URL that is not Microsoft is refused, and its account is removed if it completes anyway', async () => {
+  const msal = fakeMsal({ url: 'https://evil.example/login', accounts: [{ username: 'person@example.com' }] })
+  const done: unknown[] = []
   const service = new TokenService({ settings: async () => ({ entraClientId: CLIENT }), browser: new BrowserAuth(msal.factory, memorySecrets()) })
-  await assert.rejects(service.startBrowserSignIn(profile('browser'), () => {}), (e: unknown) => e instanceof StudioError && e.code === 'entra_failed')
+  await assert.rejects(service.startBrowserSignIn(profile('browser'), (o) => done.push(o)), (e: unknown) => e instanceof StudioError && e.code === 'entra_failed')
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(msal.accounts.length, 0, 're-check #9: the refused sign-in leaves no account behind')
+  assert.deepEqual(done, [], 'no success is reported')
 })
 
 test('MSAL cache is stored only in encrypted secrets, and sign-out deletes it', async () => {
@@ -146,6 +151,10 @@ test('MSAL cache is stored only in encrypted secrets, and sign-out deletes it', 
   assert.equal(secrets.data.get(MSAL_CACHE_KEY), '{"refresh":"r"}')
   await plugin.beforeCacheAccess({ tokenCache: cache } as never)
   assert.equal(loaded, '{"refresh":"r"}')
+
+  const unprotected = memorySecrets('unavailable')
+  await secretsCachePlugin(unprotected).afterCacheAccess({ cacheHasChanged: true, tokenCache: cache } as never)
+  assert.equal(unprotected.data.size, 0, 'without the OS keyring the refresh token stays in memory only')
 
   const msal = fakeMsal({ accounts: [{ username: 'person@example.com' }] })
   const auth = new BrowserAuth(msal.factory, secrets)

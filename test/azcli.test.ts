@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { azArgs, azCommand, azureCliToken, mapAzFailure, parseAzOutput } from '../src/worker/auth/azcli.ts'
+import { azArgs, azCommand, azureCliToken, azWorkingDir, mapAzFailure, parseAzOutput } from '../src/worker/auth/azcli.ts'
 import { scopeFor, tokenExpiry, validClientId, validTenant } from '../src/worker/auth/scopes.ts'
 import { StudioError } from '../src/shared/errors.ts'
 
@@ -16,9 +16,14 @@ test('az arguments are fixed; only a validated scope and tenant are added', () =
   }
 })
 
-test('on Windows az runs through cmd.exe with constant switches', () => {
-  assert.deepEqual(azCommand(['a', 'b'], 'win32'), { file: 'cmd.exe', args: ['/d', '/s', '/c', 'az', 'a', 'b'] })
+test('on Windows az runs through the full path to cmd.exe, from System32, with constant switches', () => {
+  assert.deepEqual(azCommand(['a', 'b'], 'win32', 'C:\\Windows'), {
+    file: 'C:\\Windows\\System32\\cmd.exe',
+    args: ['/d', '/s', '/c', 'az', 'a', 'b']
+  })
+  assert.equal(azWorkingDir('win32', 'C:\\Windows'), 'C:\\Windows\\System32', 'no planted az.cmd in the current folder')
   assert.deepEqual(azCommand(['a'], 'linux'), { file: 'az', args: ['a'] })
+  assert.equal(azWorkingDir('linux'), undefined)
 })
 
 test('parses az output, preferring the POSIX expires_on', () => {
