@@ -10,24 +10,34 @@
       <select id="connection" class="picker" title="Connection for this file (stored as its name on the first line)" aria-label="Connection"></select>
       <span id="badges" class="badges"></span>
       <span class="sep"></span>
-      <button id="run" type="button" title="Execute script or selection (F5 / Ctrl+Enter)">▶ Execute</button>
+      <button id="run" type="button" title="Execute the selection, or the whole script (F5 / Ctrl+Enter)">▶ Execute</button>
+      <button id="run-at" type="button" title="Execute the statement at the cursor (Alt+F5)">▶ Statement</button>
       <button id="stop" type="button" title="Cancel the running query" disabled>■ Stop</button>
       <span class="sep"></span>
-      <button id="commit" type="button" title="Commit" disabled>Commit</button>
-      <button id="rollback" type="button" title="Rollback" disabled>Rollback</button>
+      <label class="check" title="Off: statements run inside a transaction until you Commit or Rollback">
+        <input id="autocommit" type="checkbox" checked /> Auto-commit
+      </label>
+      <button id="commit" type="button" title="Commit the open transaction" disabled>Commit</button>
+      <button id="rollback" type="button" title="Roll back the open transaction" disabled>Rollback</button>
+      <span id="tx" class="tx idle"></span>
       <span class="spacer"></span>
       <button id="refresh-schema" type="button" title="Reload tables and columns for autocomplete">⟳ Schema</button>
     </header>
     <section id="editor" aria-label="SQL editor"></section>
     <section class="results">
       <nav class="tabs" role="tablist">
-        <button type="button" role="tab" class="tab" aria-selected="false" disabled>Data Output</button>
-        <button type="button" role="tab" class="tab selected" aria-selected="true">Messages</button>
+        <button id="tab-data" type="button" role="tab" class="tab" aria-selected="false" disabled>Data Output</button>
+        <button id="tab-messages" type="button" role="tab" class="tab selected" aria-selected="true">Messages</button>
+        <span class="spacer"></span>
+        <select id="result-picker" class="mini-select" aria-label="Result set" hidden></select>
+        <button id="copy" type="button" class="mini" title="Copy selected cells (Ctrl+C)">Copy</button>
+        <button id="copy-headers" type="button" class="mini" title="Copy with column names">Copy with headers</button>
       </nav>
-      <div id="messages" class="messages mono"></div>
+      <div id="data" class="pane" hidden><div id="grid" class="grid-host"></div></div>
+      <div id="messages" class="pane messages mono"></div>
     </section>
     <footer class="statusbar muted">
-      <span id="status">Loading…</span><span class="spacer"></span><span id="position">Ln 1, Col 1</span>
+      <span id="status">Loading…</span><span id="rows"></span><span id="time"></span><span class="spacer"></span><span id="position">Ln 1, Col 1</span>
     </footer>
     <script type="module" src="../dist/editor.js"></script>
   </body>

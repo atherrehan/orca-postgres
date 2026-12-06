@@ -15,8 +15,10 @@ import { BrowserAuth, type MsalFactory } from './auth/msal.ts'
 import { children, completionSchema, databaseOf, validateRef } from './db/catalog.ts'
 import { mapError, testConnection, type Driver } from './db/connect.ts'
 import { Pools } from './db/pools.ts'
+import { QuerySession } from './db/runner.ts'
 import { KeyStore, type SecretsPort } from './keystore.ts'
 import { ProfileStore, validateDraft } from './profiles.ts'
+import { splitStatements } from '../shared/splitter.ts'
 
 export type RuntimeDeps = {
   /** postgres.js; main.ts passes the real one, tests pass nothing or a fake. */
@@ -95,18 +97,27 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
     set: (key, value) => orca.storage.set(key, value as never)
   })
   const state = { connected: 0 }
-  const pools = deps.driver
-    ? new Pools(deps.driver, (count) => {
-        state.connected = count
-        void refreshStatusBar()
-        changed('connections')
-      })
-    : null
+  /** Query Tool sessions, one per editor tab. */
+  const sessions = new Map<string, QuerySession>()
+  const countChanged = (): void => {
+    state.connected = (pools?.count ?? 0) + sessions.size
+    void refreshStatusBar()
+    changed('connections')
+  }
+  const pools = deps.driver ? new Pools(deps.driver, () => countChanged()) : null
   /** Passwords typed for "ask each time" profiles, kept in memory for the open session only. */
   const sessionPasswords = new Map<string, string>()
+  const closeSession = async (tabId: string): Promise<void> => {
+    const session = sessions.get(tabId)
+    if (!session) return
+    sessions.delete(tabId)
+    await session.close()
+    countChanged()
+  }
   const closeProfile = async (id: string): Promise<void> => {
     sessionPasswords.delete(id)
     await pools?.closeProfile(id)
+    for (const [tabId, session] of sessions) if (session.profileId === id) await closeSession(tabId)
   }
 
   const view = async (profile: ConnectionProfile): Promise<ProfileView> => ({
@@ -292,12 +303,98 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
     })
   )
 
+  const TAB_ID = /^[A-Za-z0-9-]{8,64}$/
+  const MAX_SCRIPT = 60 * 1024
+  const tabIdOf = (value: unknown): string => {
+    if (typeof value !== 'string' || !TAB_ID.test(value)) throw new StudioError('invalid_profile', { field: 'tabId' })
+    return value
+  }
+  const sessionOf = (tabId: unknown): QuerySession => {
+    const session = sessions.get(tabIdOf(tabId))
+    if (!session) throw new StudioError('no_session')
+    return session
+  }
+  const numberSetting = (settings: Record<string, unknown>, key: string, fallback: number, max: number): number => {
+    const value = Number(settings[key])
+    return Number.isInteger(value) && value >= 0 && value <= max ? value : fallback
+  }
+  let runCounter = 0
+
+  orca.panels.handle('pg.query.run', (input) =>
+    settle(async () => {
+      if (!deps.driver) throw new StudioError('internal')
+      const tabId = tabIdOf(input?.tabId)
+      const script = typeof input?.sql === 'string' ? input.sql : ''
+      if (script.length > MAX_SCRIPT) throw new StudioError('invalid_profile', { field: 'sql', detail: 'Scripts over 60 KB cannot be run from the editor yet.' })
+      const baseOffset = Number.isInteger(input?.baseOffset) && (input?.baseOffset ?? -1) >= 0 ? (input?.baseOffset as number) : 0
+      const profile = await profiles.get(typeof input?.profileId === 'string' ? input.profileId : '')
+      const settings = orca.grantedCapabilities.includes('settings:own') ? ((await orca.settings.get()) as Record<string, unknown>) : {}
+      const rowLimit = Math.max(1, numberSetting(settings, 'rowLimit', 1000, 1_000_000))
+      const timeoutSec = profile.production
+        ? numberSetting(settings, 'productionStatementTimeoutSec', 60, 86_400)
+        : numberSetting(settings, 'statementTimeoutSec', 0, 86_400)
+
+      let session = sessions.get(tabId)
+      if (session && session.profileId !== profile.id) {
+        await closeSession(tabId)
+        session = undefined
+      }
+      if (session?.running) throw new StudioError('busy')
+      if (!session) {
+        const secret = (): Promise<string> => passwordFor(profile, sessionPasswords.get(profile.id))
+        await secret() // fail fast when a password or sign-in is missing
+        session = new QuerySession(deps.driver, profile, secret, timeoutSec * 1000)
+        sessions.set(tabId, session)
+        countChanged()
+      }
+      const runId = `run-${++runCounter}`
+      const statements = splitStatements(script).length
+      const active = session
+      void active
+        .run(runId, script, baseOffset, rowLimit, input?.autocommit !== false, (event) => orca.panels.post('pg.query.event', event), tabId)
+        .catch((error: unknown) => {
+          orca.panels.post('pg.query.event', { tabId, runId, kind: 'error', error: toPublicError(mapError(error)), at: null, statementIndex: 0, notices: [] })
+          orca.panels.post('pg.query.event', { tabId, runId, kind: 'done', ms: 0, tx: active.tx, cancelled: false })
+        })
+      return { runId, statements }
+    })
+  )
+
+  orca.panels.handle('pg.query.cancel', (input) =>
+    settle(async () => {
+      sessionOf(input?.tabId).cancel()
+      return null
+    })
+  )
+
+  orca.panels.handle('pg.query.page', (input) =>
+    settle(async () =>
+      sessionOf(input?.tabId).page(String(input?.runId ?? ''), Number(input?.index), Number(input?.offset), Number(input?.limit))
+    )
+  )
+
+  orca.panels.handle('pg.query.tx', (input) =>
+    settle(async () => {
+      const action = input?.action === 'commit' ? 'commit' : input?.action === 'rollback' ? 'rollback' : null
+      if (!action) throw new StudioError('invalid_profile', { field: 'action' })
+      return { tx: await sessionOf(input?.tabId).transaction(action) }
+    })
+  )
+
+  orca.panels.handle('pg.query.close', (input) =>
+    settle(async () => {
+      await closeSession(tabIdOf(input?.tabId))
+      return null
+    })
+  )
+
   void refreshStatusBar()
   orca.log(`PostgreSQL Studio worker ${VERSION} started`)
 
   return {
     async close() {
       sessionPasswords.clear()
+      for (const tabId of [...sessions.keys()]) await closeSession(tabId)
       await pools?.closeAll()
     }
   }

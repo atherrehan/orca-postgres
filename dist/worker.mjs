@@ -4469,7 +4469,7 @@ function Types(options = {}) {
   const bases = {};
   return {
     parser,
-    decoder,
+    decoder: decoder2,
     known,
     unknown: unknown2,
     binary,
@@ -4504,7 +4504,7 @@ function Types(options = {}) {
   function resolve(type) {
     return typeof type === "string" ? oids[type] || 0 : type;
   }
-  function decoder(oid, parse3) {
+  function decoder2(oid, parse3) {
     return parse3 === number && (oid === 21 || oid === 23 || oid === 26) ? integer : parse3 === bool && oid === 16 ? boolean : parse3 === parseTimestamptz && oid === 1184 ? timestamptz : parse3 === parseDate && (oid === 1114 || oid === 1082) ? utcStamp : oid in decoders && decoders[oid].parse === parse3 ? decoders[oid].decode : null;
   }
   function register(xs) {
@@ -4768,10 +4768,10 @@ var Builder = class extends NotTagged {
 };
 function build(query2, options) {
   const values2 = [], oids = [], o = { transform: options.transform, infer: options.infer !== false, resolve: options.resolve, values: values2, oids, dynamic: !query2.tagged };
-  const text4 = query2.tagged ? stringify(query2, o) : (query2.args.forEach((x) => value(x, o)), "" + query2.strings[0]);
+  const text5 = query2.tagged ? stringify(query2, o) : (query2.args.forEach((x) => value(x, o)), "" + query2.strings[0]);
   if (values2.length >= 65534)
     throw Errors.generic("MAX_PARAMETERS_EXCEEDED", "Max number of parameters (65534) exceeded");
-  return { strings: query2.strings, dynamic: o.dynamic, text: text4, values: values2, oids };
+  return { strings: query2.strings, dynamic: o.dynamic, text: text5, values: values2, oids };
 }
 function stringify(q, o) {
   let string2 = q.strings[0];
@@ -4785,14 +4785,14 @@ function part(before, x, o, after2 = "") {
   return isFragment(x) && x.strings === joinStrings ? joined(x.args[0], o, before, after2) : x instanceof Join ? joined(x, o, "", "") : x instanceof Builder ? helper(before, x, o) : isFragment(x) ? fragment(x, o) : x instanceof Identifier ? x.value : Array.isArray(x) && isFragment(x[0]) ? x.reduce((acc, x2) => acc + " " + fragment(x2, o), "") : value(x, o);
 }
 function joined(join, o, before, after2) {
-  let text4 = "";
+  let text5 = "";
   join.items.forEach((item, i) => {
-    i > 0 && (text4 = spaced(text4, fragment(join.separator, o)));
-    text4 = spaced(text4, part("", item, o));
+    i > 0 && (text5 = spaced(text5, fragment(join.separator, o)));
+    text5 = spaced(text5, part("", item, o));
   });
-  before && text4 && !/\s$/.test(before) && !/^\s/.test(text4) && (text4 = " " + text4);
-  after2 && text4 && !/^\s/.test(after2) && !/\s$/.test(text4) && (text4 = text4 + " ");
-  return text4;
+  before && text5 && !/\s$/.test(before) && !/^\s/.test(text5) && (text5 = " " + text5);
+  after2 && text5 && !/^\s/.test(after2) && !/\s$/.test(text5) && (text5 = text5 + " ");
+  return text5;
 }
 function spaced(a, b) {
   return a && b && !/\s$/.test(a) && !/^\s/.test(b) ? a + " " + b : a + b;
@@ -5414,16 +5414,16 @@ function late(q, error2) {
 }
 function context2(q) {
   const options = q.handler.options || {};
-  let text4 = null;
+  let text5 = null;
   if (q.strings.length) {
     try {
-      text4 = q.text;
+      text5 = q.text;
     } catch (error2) {
-      text4 = null;
+      text5 = null;
     }
   }
   return {
-    query: text4,
+    query: text5,
     parameters: void 0,
     database: options.database,
     user: userName(options),
@@ -5573,7 +5573,7 @@ var flush = (w) => w.type(H).end();
 var terminate = (w) => w.type(X).end();
 var copyDone = (w) => w.type(c).end();
 var sslRequest = (w) => w.untyped().i32(80877103).endUntyped();
-var query = (w, text4) => w.type(Q).str(text4).end();
+var query = (w, text5) => w.type(Q).str(text5).end();
 var password = (w, x) => w.type(p).str(x).end();
 var saslResponse = (w, x) => w.type(p).bytes(x).end();
 var copyData = (w, x) => w.type(d).bytes(x).end();
@@ -5626,8 +5626,8 @@ function unbroken(k, x) {
 function sasl(w, mechanism, initial) {
   return w.type(p).str(mechanism).i32(Buffer.byteLength(initial)).bytes(initial).end();
 }
-function parse(w, name4, text4, oids = []) {
-  w.type(P).str(name4).str(text4).u16(oids.length);
+function parse(w, name4, text5, oids = []) {
+  w.type(P).str(name4).str(text5).u16(oids.length);
   for (let j = 0; j < oids.length; j++)
     w.i32(oids[j] | 0);
   return w.end();
@@ -6349,17 +6349,17 @@ function xor(a, b) {
 function pgpass(file, host2, port2, database, user) {
   if (!file)
     return null;
-  let text4;
+  let text5;
   try {
     const stat = fs.statSync(file);
     if (!stat.isFile() || process.platform !== "win32" && stat.mode & 63)
       return null;
-    text4 = fs.readFileSync(file, "utf8");
+    text5 = fs.readFileSync(file, "utf8");
   } catch (_) {
     return null;
   }
   const wanted = [host2, String(port2), database, user];
-  for (const line of text4.split(/\r?\n/)) {
+  for (const line of text5.split(/\r?\n/)) {
     const fields = line && line[0] !== "#" ? split(line) : [];
     if (fields.length === 5 && wanted.every((x, i) => fields[i] === "*" || fields[i] === x))
       return fields[4];
@@ -6783,8 +6783,8 @@ function Connection(ready, options, events) {
     }
     return out2;
   }
-  function parse3(x, name4, text4, oids) {
-    parse(out, name4, text4, oids);
+  function parse3(x, name4, text5, oids) {
+    parse(out, name4, text5, oids);
     x.parses.push(name4);
   }
   function run2(x, name4) {
@@ -7042,8 +7042,8 @@ function Connection(ready, options, events) {
     answered(x);
     x.kind === "describe" ? x.reject(error2) : x.query && !x.query.settled && x.query.reject(decorate(x.query, error2));
   }
-  function debug(text4, values2, oids) {
-    typeof options.debug === "function" && options.debug(connection2.id, text4, values2, oids);
+  function debug(text5, values2, oids) {
+    typeof options.debug === "function" && options.debug(connection2.id, text5, values2, oids);
   }
   function wrote(x) {
     const trace = x.trace;
@@ -7615,7 +7615,7 @@ function Rows(columns3) {
   }
   return state;
 }
-function Parsed(columns3, parsers, decoder) {
+function Parsed(columns3, parsers, decoder2) {
   const state = Rows(columns3), list = columns3.map(
     typeof parsers === "function" ? (c2, i) => parsers(c2, i) || null : (c2) => c2.type in parsers ? parsers[c2.type] || null : c2.parser
   );
@@ -7624,25 +7624,25 @@ function Parsed(columns3, parsers, decoder) {
   const variants = state.variants || (state.variants = []), found = variants.find((v) => v.list.every((x, i) => x === list[i]));
   if (found)
     return found.state;
-  const variant = { list, state: Rows(columns3.map((c2, i) => list[i] === c2.parser ? c2 : { ...c2, parser: list[i], decode: list[i] && decoder(c2.type, list[i]) })) };
+  const variant = { list, state: Rows(columns3.map((c2, i) => list[i] === c2.parser ? c2 : { ...c2, parser: list[i], decode: list[i] && decoder2(c2.type, list[i]) })) };
   variants.length === variety && variants.shift();
   variants.push(variant);
   return variant.state;
 }
-function read(state, array, text4, from) {
+function read(state, array, text5, from) {
   const key2 = array ? "array" : "object";
   if (state[key2] !== null)
     return state[key2];
   if (!state.compilable || ++state.seen < after)
     return null;
   try {
-    return state[key2] = compile(state.columns, array, text4, from);
+    return state[key2] = compile(state.columns, array, text5, from);
   } catch (_) {
     compiles = state.compilable = false;
     return null;
   }
 }
-function compile(columns3, array, text4, from) {
+function compile(columns3, array, text5, from) {
   const locals = [], body = ["let l = 0"], at = "x, i, i + l";
   columns3.forEach((c2, j) => {
     c2.decode ? locals.push("d" + j + " = c[" + j + "].decode") : c2.parser && locals.push("p" + j + " = c[" + j + "].parser");
@@ -7666,7 +7666,7 @@ function compile(columns3, array, text4, from) {
     "from",
     // eslint-disable-line
     (locals.length ? "const " + locals.join(", ") + "\n" : "") + "return function row(x, i) {\n" + body.filter(Boolean).join("\n") + "\n}"
-  )(columns3, text4, from);
+  )(columns3, text5, from);
 }
 
 // node_modules/postgres/src/pool.js
@@ -8031,13 +8031,13 @@ function Pool(options, types2) {
     drain();
   }
   function runner(c2) {
-    return (text4) => new Promise((resolve, reject2) => {
-      const q = new Query([text4], [], Object.assign(() => {
+    return (text5) => new Promise((resolve, reject2) => {
+      const q = new Query([text5], [], Object.assign(() => {
       }, { options }), { simple: true });
       q.executed = true;
       q.watch(resolve, reject2);
       bound(c2, q);
-      c2.simple(q, text4);
+      c2.simple(q, text5);
     });
   }
   function bound(c2, q) {
@@ -8061,14 +8061,14 @@ function Pool(options, types2) {
     typesLoading = true;
     c2.loading = types2.named;
     c2.typing = null;
-    types2.load((text4) => new Promise((resolve, reject2) => {
-      const q = new Query([text4], [], Object.assign(() => {
+    types2.load((text5) => new Promise((resolve, reject2) => {
+      const q = new Query([text5], [], Object.assign(() => {
       }, { options }), { simple: true });
       q.executed = true;
       q.watch(resolve, reject2);
       types2.named || (c2.typing = q);
       bound(c2, q);
-      c2.simple(q, text4);
+      c2.simple(q, text5);
     })).then(
       () => typesLoaded = true,
       (error2) => answered(error2) ? typesLoaded = true : error2 && error2.code === "TYPE_NOT_FOUND" && (typesError = error2, typesFailed = now2())
@@ -8356,25 +8356,25 @@ var limit2 = 2e3;
 function alone(x) {
   return x.alone === void 0 ? x.alone = opens(x.text) : x.alone;
 }
-function opens(text4) {
-  if (begins.test(text4))
+function opens(text5) {
+  if (begins.test(text5))
     return true;
   starts.lastIndex = 0;
   let match;
-  while (match = starts.exec(text4)) {
+  while (match = starts.exec(text5)) {
     const from = match.index + 5;
     let i = from;
     while (true) {
-      while (i < text4.length && /\s/.test(text4[i]))
+      while (i < text5.length && /\s/.test(text5[i]))
         i++;
-      if (text4[i] !== "/" || text4[i + 1] !== "*")
+      if (text5[i] !== "/" || text5[i + 1] !== "*")
         break;
-      const end = text4.indexOf("*/", i + 2);
+      const end = text5.indexOf("*/", i + 2);
       if (end === -1)
         return false;
       i = end + 2;
     }
-    if (i > from && transaction.test(text4.slice(i, i + 12)))
+    if (i > from && transaction.test(text5.slice(i, i + 12)))
       return true;
     starts.lastIndex = Math.max(starts.lastIndex, i);
   }
@@ -8385,11 +8385,11 @@ function Statements(scheduler) {
   let counter = 1, clock2 = 0;
   const texts = /* @__PURE__ */ new Map();
   return { get, clear, known };
-  function known(text4) {
-    let x = texts.get(text4);
+  function known(text5) {
+    let x = texts.get(text5);
     if (x)
       return x;
-    texts.set(text4, x = { text: text4, est: void 0, alone: void 0, params: void 0 });
+    texts.set(text5, x = { text: text5, est: void 0, alone: void 0, params: void 0 });
     texts.size > limit2 && texts.delete(texts.keys().next().value);
     return x;
   }
@@ -8417,33 +8417,33 @@ function Statements(scheduler) {
     }
     return true;
   }
-  function unnamed(text4) {
+  function unnamed(text5) {
     return {
       key: null,
       live: false,
       name: "",
-      text: text4,
+      text: text5,
       ends: void 0,
       shape: void 0,
       version: 0,
       used: 0,
-      cost: scheduler ? known(text4) : null,
-      seen: known(text4)
+      cost: scheduler ? known(text5) : null,
+      seen: known(text5)
     };
   }
-  function add(key2, text4) {
+  function add(key2, text5) {
     const statement2 = {
       key: key2,
       live: true,
       name: prefix + counter++,
-      text: text4,
+      text: text5,
       ends: void 0,
       shape: void 0,
       version: 0,
       used: clock2++,
       cost: { est: void 0 },
       alone: void 0,
-      seen: known(text4)
+      seen: known(text5)
     };
     map.set(key2, statement2);
     map.size > limit2 && evict();
@@ -9128,8 +9128,8 @@ function Postgres(a, b) {
   function identifier(x) {
     return '"' + x.replace(/"/g, '""') + '"';
   }
-  function control(lease, text4) {
-    const q = new Query([text4], [], Object.assign((q2) => lease.send(q2), { options, cancel: pool.cancel }), { simple: true });
+  function control(lease, text5) {
+    const q = new Query([text5], [], Object.assign((q2) => lease.send(q2), { options, cancel: pool.cancel }), { simple: true });
     return q.execute();
   }
   async function end(options2) {
@@ -19313,6 +19313,8 @@ var ERROR_MESSAGES = {
   timeout: "The server did not answer in time.",
   server_error: "The server returned an error.",
   cancelled: "Cancelled.",
+  busy: "A query is already running in this tab. Stop it first.",
+  no_session: "This tab has no open session. Run a query first.",
   internal: "Something went wrong inside the plugin."
 };
 var StudioError = class extends Error {
@@ -19949,7 +19951,7 @@ function connectionOptions(profile, password2, max2 = 1) {
     connect_timeout: 15,
     max_lifetime: 30 * 60,
     connection: params,
-    onnotice: () => {
+    onnotice: (_notice) => {
     }
   };
 }
@@ -20071,6 +20073,346 @@ var Pools = class {
   }
 };
 
+// src/shared/splitter.ts
+function skip2(sql, i) {
+  const c2 = sql[i];
+  const next = sql[i + 1];
+  if (c2 === "-" && next === "-") {
+    const nl = sql.indexOf("\n", i + 2);
+    return nl === -1 ? sql.length : nl + 1;
+  }
+  if (c2 === "/" && next === "*") {
+    let depth = 1;
+    let j = i + 2;
+    while (j < sql.length && depth > 0) {
+      if (sql[j] === "/" && sql[j + 1] === "*") {
+        depth++;
+        j += 2;
+      } else if (sql[j] === "*" && sql[j + 1] === "/") {
+        depth--;
+        j += 2;
+      } else j++;
+    }
+    return j;
+  }
+  if (c2 === "'") {
+    const escapes = i > 0 && (sql[i - 1] === "E" || sql[i - 1] === "e") && !/[A-Za-z0-9_]/.test(sql[i - 2] ?? "");
+    let j = i + 1;
+    while (j < sql.length) {
+      if (escapes && sql[j] === "\\") j += 2;
+      else if (sql[j] === "'") {
+        if (sql[j + 1] === "'") j += 2;
+        else return j + 1;
+      } else j++;
+    }
+    return sql.length;
+  }
+  if (c2 === '"') {
+    let j = i + 1;
+    while (j < sql.length) {
+      if (sql[j] === '"') {
+        if (sql[j + 1] === '"') j += 2;
+        else return j + 1;
+      } else j++;
+    }
+    return sql.length;
+  }
+  if (c2 === "$") {
+    const m = /^\$([A-Za-z_\u0080-￿][A-Za-z0-9_\u0080-￿]*)?\$/.exec(sql.slice(i, i + 66));
+    if (m && !/[A-Za-z0-9_]/.test(sql[i - 1] ?? "")) {
+      const tag = m[0];
+      const close2 = sql.indexOf(tag, i + tag.length);
+      return close2 === -1 ? sql.length : close2 + tag.length;
+    }
+  }
+  return i;
+}
+function splitStatements(sql) {
+  const out = [];
+  let start2 = 0;
+  let i = 0;
+  const push = (end) => {
+    const raw = sql.slice(start2, end);
+    const lead = raw.length - raw.trimStart().length;
+    const text5 = raw.trim();
+    if (text5 && stripComments(text5).trim()) out.push({ text: text5, start: start2 + lead, end: start2 + lead + text5.length });
+  };
+  while (i < sql.length) {
+    const after2 = skip2(sql, i);
+    if (after2 !== i) {
+      i = after2;
+      continue;
+    }
+    if (sql[i] === ";") {
+      push(i);
+      start2 = i + 1;
+    }
+    i++;
+  }
+  push(sql.length);
+  return out;
+}
+function stripComments(sql) {
+  let out = "";
+  let i = 0;
+  while (i < sql.length) {
+    const c2 = sql[i];
+    if (c2 === "-" && sql[i + 1] === "-" || c2 === "/" && sql[i + 1] === "*") {
+      i = skip2(sql, i);
+      out += " ";
+      continue;
+    }
+    const after2 = skip2(sql, i);
+    if (after2 !== i) {
+      out += sql.slice(i, after2);
+      i = after2;
+      continue;
+    }
+    out += c2;
+    i++;
+  }
+  return out;
+}
+function firstKeyword(sql) {
+  const text5 = stripComments(sql).replace(/^[\s(]+/, "");
+  return (/^[A-Za-z_]+/.exec(text5)?.[0] ?? "").toLowerCase();
+}
+function isRowQuery(sql) {
+  return ["select", "with", "values", "table", "show", "explain"].includes(firstKeyword(sql));
+}
+
+// src/worker/db/runner.ts
+var BATCH = 500;
+var MAX_PAGE_ROWS = 1e3;
+var MAX_CELL_CHARS = 1e4;
+var MAX_PAGE_BYTES = 700 * 1024;
+var TYPE_NAMES = {
+  16: "boolean",
+  17: "bytea",
+  18: "char",
+  19: "name",
+  20: "bigint",
+  21: "smallint",
+  23: "integer",
+  25: "text",
+  26: "oid",
+  114: "json",
+  142: "xml",
+  600: "point",
+  650: "cidr",
+  700: "real",
+  701: "double precision",
+  790: "money",
+  829: "macaddr",
+  869: "inet",
+  1e3: "boolean[]",
+  1005: "smallint[]",
+  1007: "integer[]",
+  1009: "text[]",
+  1015: "varchar[]",
+  1016: "bigint[]",
+  1021: "real[]",
+  1022: "double precision[]",
+  1042: "character",
+  1043: "varchar",
+  1082: "date",
+  1083: "time",
+  1114: "timestamp",
+  1184: "timestamptz",
+  1186: "interval",
+  1231: "numeric[]",
+  1266: "timetz",
+  1560: "bit",
+  1562: "varbit",
+  1700: "numeric",
+  2249: "record",
+  2278: "void",
+  2950: "uuid",
+  3802: "jsonb",
+  3807: "jsonb[]",
+  2951: "uuid[]"
+};
+var decoder = new TextDecoder();
+var text3 = (value2) => {
+  if (value2 === null || value2 === void 0) return null;
+  if (value2 instanceof Uint8Array) return decoder.decode(value2);
+  return String(value2);
+};
+function nextTxState(state, command, statement2) {
+  const tag = command.toUpperCase();
+  if (tag === "BEGIN" || tag === "START TRANSACTION") return "active";
+  if (tag === "ROLLBACK") {
+    return /^\s*(rollback|abort)\s+(work\s+|transaction\s+)?to\b/i.test(statement2) ? state : "idle";
+  }
+  if (tag === "COMMIT" || tag === "PREPARE TRANSACTION" || tag === "COMMIT PREPARED" || tag === "ROLLBACK PREPARED") return "idle";
+  return state;
+}
+var QuerySession = class {
+  profileId;
+  #sql;
+  #notices = [];
+  #types = /* @__PURE__ */ new Map();
+  tx = "idle";
+  #running = null;
+  #latest = null;
+  constructor(driver, profile, password2, statementTimeoutMs) {
+    this.profileId = profile.id;
+    const options = connectionOptions(profile, password2, 1);
+    if (statementTimeoutMs > 0) options.connection.statement_timeout = String(statementTimeoutMs);
+    options.onnotice = (notice) => {
+      this.#notices.push(`${notice.severity ?? "NOTICE"}: ${notice.message ?? ""}`);
+    };
+    this.#sql = driver(options);
+  }
+  get running() {
+    return this.#running !== null;
+  }
+  async #typeName(oid) {
+    const known = TYPE_NAMES[oid] ?? this.#types.get(oid);
+    if (known) return known;
+    try {
+      const [row] = await this.#sql`select format_type(${oid}::oid, null) as name`;
+      const name4 = String(row?.name ?? oid);
+      this.#types.set(oid, name4);
+      return name4;
+    } catch {
+      return String(oid);
+    }
+  }
+  async #columns(columns3) {
+    return Promise.all((columns3 ?? []).map(async (c2) => ({ name: c2.name, type: await this.#typeName(c2.type) })));
+  }
+  /**
+   * Runs a script. Events are reported through `emit`; the promise settles when the run is over.
+   * `baseOffset` maps PostgreSQL's error positions back into the editor document.
+   */
+  async run(runId, script, baseOffset, rowLimit, autocommit, emit, tabId) {
+    if (this.#running) throw new StudioError("busy");
+    const running = { runId, cancelled: false, cancel: () => {
+    } };
+    this.#running = running;
+    this.#latest = { runId, results: [] };
+    const started = Date.now();
+    const statements = splitStatements(script);
+    try {
+      if (!autocommit && this.tx === "idle" && statements.length > 0) {
+        await this.#sql.unsafe("begin", [], { prepare: false });
+        this.tx = "active";
+      }
+      for (const [index, statement2] of statements.entries()) {
+        if (running.cancelled) break;
+        this.#notices.length = 0;
+        const t0 = Date.now();
+        try {
+          const stored = isRowQuery(statement2.text) ? await this.#cursorQuery(statement2.text, rowLimit, running) : await this.#plainQuery(statement2.text, rowLimit, running);
+          this.tx = nextTxState(this.tx, stored.result.command, statement2.text);
+          stored.result.index = index;
+          stored.result.ms = Date.now() - t0;
+          this.#latest.results.push(stored);
+          emit({ tabId, runId, kind: "statement", result: stored.result, notices: [...this.#notices] });
+        } catch (error2) {
+          const mapped = mapError(error2);
+          if (this.tx === "active") this.tx = "failed";
+          const position = Number(error2?.position);
+          const at = Number.isFinite(position) && position > 0 ? baseOffset + statement2.start + position - 1 : null;
+          if (mapped.code === "cancelled") running.cancelled = true;
+          emit({ tabId, runId, kind: "error", error: { code: mapped.code, message: mapped.message, ...mapped.sqlstate ? { sqlstate: mapped.sqlstate } : {}, ...mapped.detail ? { detail: mapped.detail } : {} }, at, statementIndex: index, notices: [...this.#notices] });
+          break;
+        }
+      }
+    } finally {
+      this.#running = null;
+      emit({ tabId, runId, kind: "done", ms: Date.now() - started, tx: this.tx, cancelled: running.cancelled });
+    }
+  }
+  async #cursorQuery(statement2, rowLimit, running) {
+    const query2 = this.#sql.unsafe(statement2, [], { prepare: false }).raw();
+    running.cancel = () => void query2.cancel();
+    const rows = [];
+    let truncated = false;
+    let columns3;
+    for await (const batch of query2.cursor(BATCH)) {
+      columns3 ??= batch.columns;
+      for (const row of batch) {
+        if (rows.length >= rowLimit) {
+          truncated = true;
+          break;
+        }
+        rows.push(row.map(text3));
+      }
+      if (truncated) break;
+    }
+    columns3 ??= query2.statement?.columns;
+    return {
+      rows,
+      result: { index: 0, command: "SELECT", count: rows.length, columns: await this.#columns(columns3), rowCount: rows.length, truncated, ms: 0 }
+    };
+  }
+  async #plainQuery(statement2, rowLimit, running) {
+    const query2 = this.#sql.unsafe(statement2, [], { prepare: false }).raw();
+    running.cancel = () => void query2.cancel();
+    const result = await query2;
+    const all = Array.isArray(result) ? result : [];
+    const rows = all.slice(0, rowLimit).map((row) => row.map(text3));
+    return {
+      rows,
+      result: {
+        index: 0,
+        command: String(result.command ?? ""),
+        count: typeof result.count === "number" ? result.count : null,
+        columns: await this.#columns(result.columns),
+        rowCount: rows.length,
+        truncated: all.length > rowLimit,
+        ms: 0
+      }
+    };
+  }
+  cancel() {
+    if (!this.#running) return;
+    this.#running.cancelled = true;
+    this.#running.cancel();
+  }
+  page(runId, index, offset, limit3) {
+    if (this.#latest?.runId !== runId) throw new StudioError("not_found");
+    const stored = this.#latest.results.find((r) => r.result.index === index);
+    if (!stored) throw new StudioError("not_found");
+    const start2 = Math.max(0, Math.floor(offset));
+    const count = Math.min(Math.max(1, Math.floor(limit3)), MAX_PAGE_ROWS);
+    const rows = [];
+    let bytes2 = 0;
+    let clipped = false;
+    for (const row of stored.rows.slice(start2, start2 + count)) {
+      const out = row.map((value2) => {
+        if (value2 !== null && value2.length > MAX_CELL_CHARS) {
+          clipped = true;
+          return `${value2.slice(0, MAX_CELL_CHARS)}…`;
+        }
+        return value2;
+      });
+      bytes2 += out.reduce((n, v) => n + (v?.length ?? 4) + 4, 0);
+      rows.push(out);
+      if (bytes2 > MAX_PAGE_BYTES) break;
+    }
+    return { offset: start2, rows, clipped };
+  }
+  async transaction(action) {
+    if (this.#running) throw new StudioError("busy");
+    try {
+      await this.#sql.unsafe(action, [], { prepare: false });
+    } catch (error2) {
+      throw mapError(error2);
+    }
+    this.tx = "idle";
+    return this.tx;
+  }
+  async close() {
+    this.cancel();
+    this.#latest = null;
+    await this.#sql.end({ timeout: 2 }).catch(() => {
+    });
+  }
+};
+
 // src/worker/keystore.ts
 var MAX_PASSWORD = 1024;
 var passwordKey = (profileId) => `pw:${profileId}`;
@@ -20121,7 +20463,7 @@ var SCOPE3 = /^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?(?:\/[A-Za-z0-9._~-]+)*\/\.d
 function bad(field2, detail) {
   throw new StudioError("invalid_profile", detail === void 0 ? { field: field2 } : { field: field2, detail });
 }
-function text3(input, field2, max2) {
+function text4(input, field2, max2) {
   const value2 = input[field2];
   if (typeof value2 !== "string") bad(field2);
   const trimmed = value2.trim();
@@ -20138,7 +20480,7 @@ function oneOf(value2, allowed, field2) {
   return value2;
 }
 function host(input) {
-  const value2 = text3(input, "host", 253);
+  const value2 = text4(input, "host", 253);
   if (HOSTNAME.test(value2) || IPV4.test(value2) || value2.includes(":") && IPV6.test(value2)) return value2;
   bad("host", "Use a host name or IP address only, without a scheme, path, user or port.");
 }
@@ -20178,11 +20520,11 @@ function validateDraft(input) {
   if (input === null || typeof input !== "object") bad("profile");
   const p2 = input;
   const draft = {
-    name: text3(p2, "name", 64),
+    name: text4(p2, "name", 64),
     host: host(p2),
     port: port(p2),
-    database: text3(p2, "database", 63),
-    user: text3(p2, "user", 128),
+    database: text4(p2, "database", 63),
+    user: text4(p2, "user", 128),
     auth: auth(p2),
     tls: tls2(p2),
     readOnly: bool2(p2, "readOnly"),
@@ -20289,15 +20631,25 @@ function createRuntime(orca, deps = {}) {
     set: (key2, value2) => orca.storage.set(key2, value2)
   });
   const state = { connected: 0 };
-  const pools = deps.driver ? new Pools(deps.driver, (count) => {
-    state.connected = count;
+  const sessions = /* @__PURE__ */ new Map();
+  const countChanged = () => {
+    state.connected = (pools?.count ?? 0) + sessions.size;
     void refreshStatusBar();
     changed("connections");
-  }) : null;
+  };
+  const pools = deps.driver ? new Pools(deps.driver, () => countChanged()) : null;
   const sessionPasswords = /* @__PURE__ */ new Map();
+  const closeSession = async (tabId) => {
+    const session = sessions.get(tabId);
+    if (!session) return;
+    sessions.delete(tabId);
+    await session.close();
+    countChanged();
+  };
   const closeProfile = async (id) => {
     sessionPasswords.delete(id);
     await pools?.closeProfile(id);
+    for (const [tabId, session] of sessions) if (session.profileId === id) await closeSession(tabId);
   };
   const view2 = async (profile) => ({
     ...profile,
@@ -20461,11 +20813,91 @@ function createRuntime(orca, deps = {}) {
       }
     })
   );
+  const TAB_ID = /^[A-Za-z0-9-]{8,64}$/;
+  const MAX_SCRIPT = 60 * 1024;
+  const tabIdOf = (value2) => {
+    if (typeof value2 !== "string" || !TAB_ID.test(value2)) throw new StudioError("invalid_profile", { field: "tabId" });
+    return value2;
+  };
+  const sessionOf = (tabId) => {
+    const session = sessions.get(tabIdOf(tabId));
+    if (!session) throw new StudioError("no_session");
+    return session;
+  };
+  const numberSetting = (settings, key2, fallback, max2) => {
+    const value2 = Number(settings[key2]);
+    return Number.isInteger(value2) && value2 >= 0 && value2 <= max2 ? value2 : fallback;
+  };
+  let runCounter = 0;
+  orca.panels.handle(
+    "pg.query.run",
+    (input) => settle(async () => {
+      if (!deps.driver) throw new StudioError("internal");
+      const tabId = tabIdOf(input?.tabId);
+      const script = typeof input?.sql === "string" ? input.sql : "";
+      if (script.length > MAX_SCRIPT) throw new StudioError("invalid_profile", { field: "sql", detail: "Scripts over 60 KB cannot be run from the editor yet." });
+      const baseOffset = Number.isInteger(input?.baseOffset) && (input?.baseOffset ?? -1) >= 0 ? input?.baseOffset : 0;
+      const profile = await profiles.get(typeof input?.profileId === "string" ? input.profileId : "");
+      const settings = orca.grantedCapabilities.includes("settings:own") ? await orca.settings.get() : {};
+      const rowLimit = Math.max(1, numberSetting(settings, "rowLimit", 1e3, 1e6));
+      const timeoutSec = profile.production ? numberSetting(settings, "productionStatementTimeoutSec", 60, 86400) : numberSetting(settings, "statementTimeoutSec", 0, 86400);
+      let session = sessions.get(tabId);
+      if (session && session.profileId !== profile.id) {
+        await closeSession(tabId);
+        session = void 0;
+      }
+      if (session?.running) throw new StudioError("busy");
+      if (!session) {
+        const secret = () => passwordFor(profile, sessionPasswords.get(profile.id));
+        await secret();
+        session = new QuerySession(deps.driver, profile, secret, timeoutSec * 1e3);
+        sessions.set(tabId, session);
+        countChanged();
+      }
+      const runId = `run-${++runCounter}`;
+      const statements = splitStatements(script).length;
+      const active2 = session;
+      void active2.run(runId, script, baseOffset, rowLimit, input?.autocommit !== false, (event) => orca.panels.post("pg.query.event", event), tabId).catch((error2) => {
+        orca.panels.post("pg.query.event", { tabId, runId, kind: "error", error: toPublicError(mapError(error2)), at: null, statementIndex: 0, notices: [] });
+        orca.panels.post("pg.query.event", { tabId, runId, kind: "done", ms: 0, tx: active2.tx, cancelled: false });
+      });
+      return { runId, statements };
+    })
+  );
+  orca.panels.handle(
+    "pg.query.cancel",
+    (input) => settle(async () => {
+      sessionOf(input?.tabId).cancel();
+      return null;
+    })
+  );
+  orca.panels.handle(
+    "pg.query.page",
+    (input) => settle(
+      async () => sessionOf(input?.tabId).page(String(input?.runId ?? ""), Number(input?.index), Number(input?.offset), Number(input?.limit))
+    )
+  );
+  orca.panels.handle(
+    "pg.query.tx",
+    (input) => settle(async () => {
+      const action = input?.action === "commit" ? "commit" : input?.action === "rollback" ? "rollback" : null;
+      if (!action) throw new StudioError("invalid_profile", { field: "action" });
+      return { tx: await sessionOf(input?.tabId).transaction(action) };
+    })
+  );
+  orca.panels.handle(
+    "pg.query.close",
+    (input) => settle(async () => {
+      await closeSession(tabIdOf(input?.tabId));
+      return null;
+    })
+  );
   void refreshStatusBar();
   orca.log(`PostgreSQL Studio worker ${VERSION} started`);
   return {
     async close() {
       sessionPasswords.clear();
+      for (const tabId of [...sessions.keys()]) await closeSession(tabId);
       await pools?.closeAll();
     }
   };

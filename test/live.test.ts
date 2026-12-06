@@ -157,6 +157,111 @@ if (!live) {
     await worker.deactivate()
   })
 
+  // ----- Query Tool (M5). Only temporary objects are created; they vanish when the session closes.
+  type Ev = { event: string; payload?: unknown }
+  const TAB = '00000000-0000-4000-8000-000000000001'
+
+  const queryWorker = async (settings: Record<string, unknown> = {}, over: Record<string, unknown> = {}) => {
+    const host = mockHost({ results: { 'secrets.protection': { status: 'os-keyring' } }, settings: settings as never })
+    const worker = await mountWorker(main, { host })
+    const saved = await worker.request('pg.profiles.save', { profile: profile({ name: 'query', ...over }) as never, password: live.password })
+    assert.ok(saved.ok)
+    return { worker, id: saved.ok ? saved.data.id : '' }
+  }
+
+  const runAndWait = async (worker: Awaited<ReturnType<typeof queryWorker>>['worker'], id: string, sqlText: string, opts: { autocommit?: boolean; baseOffset?: number; onStart?: () => void } = {}) => {
+    const started = await worker.request('pg.query.run', { tabId: TAB, profileId: id, sql: sqlText, baseOffset: opts.baseOffset ?? 0, autocommit: opts.autocommit ?? true })
+    assert.ok(started.ok, JSON.stringify(started))
+    if (!started.ok) return { runId: '', events: [] as Record<string, unknown>[] }
+    opts.onStart?.()
+    const runId = started.data.runId
+    const mine = () => (worker.posts as Ev[]).filter((p) => p.event === 'pg.query.event').map((p) => p.payload as Record<string, unknown>).filter((e) => e.runId === runId)
+    const deadline = Date.now() + 30_000
+    while (!mine().some((e) => e.kind === 'done')) {
+      if (Date.now() > deadline) throw new Error('run did not finish')
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    return { runId, events: mine() }
+  }
+
+  test('live: query tool runs a script — several result sets, exact text values, notices', async () => {
+    const { worker, id } = await queryWorker()
+    const { runId, events } = await runAndWait(
+      worker,
+      id,
+      `select 9223372036854775807::bigint as big, 1.50::numeric as amt, null::text as nothing, 'a;b' as s;
+       do $$ begin raise notice 'hello %', 42; end $$;
+       select g from generate_series(1, 3) g`
+    )
+    const statements = events.filter((e) => e.kind === 'statement')
+    assert.equal(statements.length, 3)
+    const first = statements[0]?.result as { columns: { name: string; type: string }[]; rowCount: number }
+    assert.deepEqual(first.columns.map((c) => `${c.name}:${c.type}`), ['big:bigint', 'amt:numeric', 'nothing:text', 's:text'])
+    const page = await worker.request('pg.query.page', { tabId: TAB, runId, index: 0, offset: 0, limit: 10 })
+    assert.ok(page.ok)
+    if (page.ok) assert.deepEqual(page.data.rows, [['9223372036854775807', '1.50', null, 'a;b']])
+    assert.ok(statements.some((e) => (e.notices as string[]).some((n) => n.includes('hello 42'))))
+    const third = await worker.request('pg.query.page', { tabId: TAB, runId, index: 2, offset: 0, limit: 10 })
+    if (third.ok) assert.deepEqual(third.data.rows, [['1'], ['2'], ['3']])
+    await worker.request('pg.query.close', { tabId: TAB })
+    await worker.deactivate()
+  })
+
+  test('live: the row limit stops a big result early and says so', async () => {
+    const { worker, id } = await queryWorker({ rowLimit: 5 })
+    const { events } = await runAndWait(worker, id, 'select g from generate_series(1, 100000) g')
+    const result = events.find((e) => e.kind === 'statement')?.result as { rowCount: number; truncated: boolean }
+    assert.deepEqual([result.rowCount, result.truncated], [5, true])
+    await worker.request('pg.query.close', { tabId: TAB })
+    await worker.deactivate()
+  })
+
+  test('live: an error stops the script and points at the line and column', async () => {
+    const { worker, id } = await queryWorker()
+    const doc = '-- connection: x\nselect 1;\nselect nosuchcol from pg_class;\nselect 3;'
+    const { events } = await runAndWait(worker, id, doc)
+    assert.equal(events.filter((e) => e.kind === 'statement').length, 1, 'stops at the failing statement')
+    const error = events.find((e) => e.kind === 'error') as { at: number; error: { sqlstate: string } }
+    assert.equal(error.error.sqlstate, '42703')
+    assert.equal(doc.slice(error.at, error.at + 9), 'nosuchcol')
+    await worker.request('pg.query.close', { tabId: TAB })
+    await worker.deactivate()
+  })
+
+  test('live: Stop cancels a running statement', async () => {
+    const { worker, id } = await queryWorker()
+    const t0 = Date.now()
+    const { events } = await runAndWait(worker, id, 'select pg_sleep(10)', {
+      onStart: () => void setTimeout(() => void worker.request('pg.query.cancel', { tabId: TAB }), 700)
+    })
+    assert.ok(Date.now() - t0 < 8000, 'cancelled well before 10 s')
+    assert.equal((events.find((e) => e.kind === 'done') as { cancelled: boolean }).cancelled, true)
+    await worker.request('pg.query.close', { tabId: TAB })
+    await worker.deactivate()
+  })
+
+  test('live: auto-commit off opens a transaction; Rollback ends it (temp table only)', async () => {
+    const { worker, id } = await queryWorker({}, { readOnly: false })
+    const a = await runAndWait(worker, id, 'create temp table studio_tx_test(x int); insert into studio_tx_test values (1)', { autocommit: false })
+    assert.equal((a.events.find((e) => e.kind === 'done') as { tx: string }).tx, 'active')
+    const rolled = await worker.request('pg.query.tx', { tabId: TAB, action: 'rollback' })
+    assert.deepEqual(rolled, { ok: true, data: { tx: 'idle' } })
+    const b = await runAndWait(worker, id, 'select count(*) from pg_class where relname = $$studio_tx_test$$')
+    const page = await worker.request('pg.query.page', { tabId: TAB, runId: b.runId, index: 0, offset: 0, limit: 1 })
+    if (page.ok) assert.deepEqual(page.data.rows, [['0']], 'the rolled-back temp table is gone')
+    await worker.request('pg.query.close', { tabId: TAB })
+    await worker.deactivate()
+  })
+
+  test('live: a read-only connection refuses writes from the Query Tool', async () => {
+    const { worker, id } = await queryWorker()
+    const { events } = await runAndWait(worker, id, 'create temp table studio_ro_test(x int)')
+    const error = events.find((e) => e.kind === 'error') as { error: { sqlstate: string } } | undefined
+    assert.equal(error?.error.sqlstate, '25006')
+    await worker.request('pg.query.close', { tabId: TAB })
+    await worker.deactivate()
+  })
+
   test('live: a host that does not exist is host_not_found', async () => {
     const { worker } = await mount()
     const result = await worker.request('pg.profiles.test', { draft: profile({ host: 'no-such-host.invalid', auth: { kind: 'password', remember: false } }) as never, password: 'x' })

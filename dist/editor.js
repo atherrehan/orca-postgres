@@ -145,10 +145,10 @@ var Text = class _Text {
       return false;
     let start = this.scanIdentical(other, 1), end = this.length - this.scanIdentical(other, -1);
     let a = new RawTextCursor(this), b = new RawTextCursor(other);
-    for (let skip = start, pos = start; ; ) {
-      a.next(skip);
-      b.next(skip);
-      skip = 0;
+    for (let skip2 = start, pos = start; ; ) {
+      a.next(skip2);
+      b.next(skip2);
+      skip2 = 0;
       if (a.lineBreak != b.lineBreak || a.done != b.done || a.value != b.value)
         return false;
       pos += a.value.length;
@@ -471,7 +471,7 @@ var RawTextCursor = class {
     this.nodes = [text];
     this.offsets = [dir > 0 ? 1 : (text instanceof TextLeaf ? text.text.length : text.children.length) << 1];
   }
-  nextInner(skip, dir) {
+  nextInner(skip2, dir) {
     this.done = this.lineBreak = false;
     for (; ; ) {
       let last2 = this.nodes.length - 1;
@@ -489,24 +489,24 @@ var RawTextCursor = class {
         this.offsets.pop();
       } else if ((offsetValue & 1) == (dir > 0 ? 0 : 1)) {
         this.offsets[last2] += dir;
-        if (skip == 0) {
+        if (skip2 == 0) {
           this.lineBreak = true;
           this.value = "\n";
           return this;
         }
-        skip--;
+        skip2--;
       } else if (top2 instanceof TextLeaf) {
         let next = top2.text[offset + (dir < 0 ? -1 : 0)];
         this.offsets[last2] += dir;
-        if (next.length > Math.max(0, skip)) {
-          this.value = skip == 0 ? next : dir > 0 ? next.slice(skip) : next.slice(0, next.length - skip);
+        if (next.length > Math.max(0, skip2)) {
+          this.value = skip2 == 0 ? next : dir > 0 ? next.slice(skip2) : next.slice(0, next.length - skip2);
           return this;
         }
-        skip -= next.length;
+        skip2 -= next.length;
       } else {
         let next = top2.children[offset + (dir < 0 ? -1 : 0)];
-        if (skip > next.length) {
-          skip -= next.length;
+        if (skip2 > next.length) {
+          skip2 -= next.length;
           this.offsets[last2] += dir;
         } else {
           if (dir < 0)
@@ -517,12 +517,12 @@ var RawTextCursor = class {
       }
     }
   }
-  next(skip = 0) {
-    if (skip < 0) {
-      this.nextInner(-skip, -this.dir);
-      skip = this.value.length;
+  next(skip2 = 0) {
+    if (skip2 < 0) {
+      this.nextInner(-skip2, -this.dir);
+      skip2 = this.value.length;
     }
-    return this.nextInner(skip, this.dir);
+    return this.nextInner(skip2, this.dir);
   }
 };
 var PartialTextCursor = class {
@@ -534,29 +534,29 @@ var PartialTextCursor = class {
     this.from = Math.min(start, end);
     this.to = Math.max(start, end);
   }
-  nextInner(skip, dir) {
+  nextInner(skip2, dir) {
     if (dir < 0 ? this.pos <= this.from : this.pos >= this.to) {
       this.value = "";
       this.done = true;
       return this;
     }
-    skip += Math.max(0, dir < 0 ? this.pos - this.to : this.from - this.pos);
+    skip2 += Math.max(0, dir < 0 ? this.pos - this.to : this.from - this.pos);
     let limit = dir < 0 ? this.pos - this.from : this.to - this.pos;
-    if (skip > limit)
-      skip = limit;
-    limit -= skip;
-    let { value } = this.cursor.next(skip);
-    this.pos += (value.length + skip) * dir;
+    if (skip2 > limit)
+      skip2 = limit;
+    limit -= skip2;
+    let { value } = this.cursor.next(skip2);
+    this.pos += (value.length + skip2) * dir;
     this.value = value.length <= limit ? value : dir < 0 ? value.slice(value.length - limit) : value.slice(0, limit);
     this.done = !this.value;
     return this;
   }
-  next(skip = 0) {
-    if (skip < 0)
-      skip = Math.max(skip, this.from - this.pos);
-    else if (skip > 0)
-      skip = Math.min(skip, this.to - this.pos);
-    return this.nextInner(skip, this.cursor.dir);
+  next(skip2 = 0) {
+    if (skip2 < 0)
+      skip2 = Math.max(skip2, this.from - this.pos);
+    else if (skip2 > 0)
+      skip2 = Math.min(skip2, this.to - this.pos);
+    return this.nextInner(skip2, this.cursor.dir);
   }
   get lineBreak() {
     return this.cursor.lineBreak && this.value != "";
@@ -569,8 +569,8 @@ var LineCursor = class {
     this.value = "";
     this.done = false;
   }
-  next(skip = 0) {
-    let { done, lineBreak, value } = this.inner.next(skip);
+  next(skip2 = 0) {
+    let { done, lineBreak, value } = this.inner.next(skip2);
     if (done && this.afterBreak) {
       this.value = "";
       this.afterBreak = false;
@@ -3142,9 +3142,9 @@ function findSharedChunks(a, b, textDiff) {
   return shared;
 }
 var LayerCursor = class {
-  constructor(layer2, skip, minPoint, rank = 0) {
+  constructor(layer2, skip2, minPoint, rank = 0) {
     this.layer = layer2;
-    this.skip = skip;
+    this.skip = skip2;
     this.minPoint = minPoint;
     this.rank = rank;
   }
@@ -3221,12 +3221,12 @@ var HeapCursor = class _HeapCursor {
   constructor(heap) {
     this.heap = heap;
   }
-  static from(sets, skip = null, minPoint = -1) {
+  static from(sets, skip2 = null, minPoint = -1) {
     let heap = [];
     for (let i2 = 0; i2 < sets.length; i2++) {
       for (let cur2 = sets[i2]; !cur2.isEmpty; cur2 = cur2.nextLayer) {
         if (cur2.maxPoint >= minPoint)
-          heap.push(new LayerCursor(cur2, skip, minPoint, i2));
+          heap.push(new LayerCursor(cur2, skip2, minPoint, i2));
       }
     }
     return heap.length == 1 ? heap[0] : new _HeapCursor(heap);
@@ -3285,7 +3285,7 @@ function heapBubble(heap, index) {
   }
 }
 var SpanCursor = class {
-  constructor(sets, skip, minPoint) {
+  constructor(sets, skip2, minPoint) {
     this.minPoint = minPoint;
     this.active = [];
     this.activeTo = [];
@@ -3297,7 +3297,7 @@ var SpanCursor = class {
     this.to = -1e9;
     this.endSide = 0;
     this.openStart = -1;
-    this.cursor = HeapCursor.from(sets, skip, minPoint);
+    this.cursor = HeapCursor.from(sets, skip2, minPoint);
   }
   goto(pos, side = -1e9) {
     this.cursor.goto(pos, side);
@@ -15202,15 +15202,15 @@ function buildTree(data) {
   }
   function findBufferSize(maxSize, inRepeat) {
     let fork = cursor.fork();
-    let size = 0, start = 0, skip = 0, minStart = fork.end - maxBufferLength;
+    let size = 0, start = 0, skip2 = 0, minStart = fork.end - maxBufferLength;
     let result = { size: 0, start: 0, skip: 0 };
     scan: for (let minPos = fork.pos - maxSize; fork.pos > minPos; ) {
       let nodeSize2 = fork.size;
       if (fork.id == inRepeat && nodeSize2 >= 0) {
         result.size = size;
         result.start = start;
-        result.skip = skip;
-        skip += 4;
+        result.skip = skip2;
+        skip2 += 4;
         size += 4;
         fork.next();
         continue;
@@ -15234,12 +15234,12 @@ function buildTree(data) {
       }
       start = nodeStart2;
       size += nodeSize2;
-      skip += localSkipped;
+      skip2 += localSkipped;
     }
     if (inRepeat < 0 || size == maxSize) {
       result.size = size;
       result.start = start;
-      result.skip = skip;
+      result.skip = skip2;
     }
     return result.size > 4 ? result : void 0;
   }
@@ -20200,8 +20200,8 @@ var RegExpCursor = class {
     this.matchPos = toCharEnd(text, from);
     this.getLine(this.curLineStart);
   }
-  getLine(skip) {
-    this.iter.next(skip);
+  getLine(skip2) {
+    this.iter.next(skip2);
     if (this.iter.lineBreak) {
       this.curLine = "";
     } else {
@@ -22923,7 +22923,7 @@ var whitespace = 36;
 var LineComment = 1;
 var BlockComment = 2;
 var String$1 = 3;
-var Number = 4;
+var Number2 = 4;
 var Bool = 5;
 var Null = 6;
 var ParenL = 7;
@@ -23199,15 +23199,15 @@ function tokensFor(d) {
         input.advance();
       if (quoted && input.next == 39)
         input.advance();
-      input.acceptToken(Number);
+      input.acceptToken(Number2);
     } else if (next == 46 && input.next >= 48 && input.next <= 57) {
       readNumber(input, true);
-      input.acceptToken(Number);
+      input.acceptToken(Number2);
     } else if (next == 46) {
       input.acceptToken(Dot);
     } else if (next >= 48 && next <= 57) {
       readNumber(input, false);
-      input.acceptToken(Number);
+      input.acceptToken(Number2);
     } else if (inString(next, d.operatorChars)) {
       while (inString(input.next, d.operatorChars))
         input.advance();
@@ -23633,6 +23633,116 @@ var PLSQL = /* @__PURE__ */ SQLDialect.define({
   plsqlQuotingMechanism: true
 });
 
+// src/shared/splitter.ts
+function skip(sql2, i2) {
+  const c = sql2[i2];
+  const next = sql2[i2 + 1];
+  if (c === "-" && next === "-") {
+    const nl = sql2.indexOf("\n", i2 + 2);
+    return nl === -1 ? sql2.length : nl + 1;
+  }
+  if (c === "/" && next === "*") {
+    let depth = 1;
+    let j = i2 + 2;
+    while (j < sql2.length && depth > 0) {
+      if (sql2[j] === "/" && sql2[j + 1] === "*") {
+        depth++;
+        j += 2;
+      } else if (sql2[j] === "*" && sql2[j + 1] === "/") {
+        depth--;
+        j += 2;
+      } else j++;
+    }
+    return j;
+  }
+  if (c === "'") {
+    const escapes = i2 > 0 && (sql2[i2 - 1] === "E" || sql2[i2 - 1] === "e") && !/[A-Za-z0-9_]/.test(sql2[i2 - 2] ?? "");
+    let j = i2 + 1;
+    while (j < sql2.length) {
+      if (escapes && sql2[j] === "\\") j += 2;
+      else if (sql2[j] === "'") {
+        if (sql2[j + 1] === "'") j += 2;
+        else return j + 1;
+      } else j++;
+    }
+    return sql2.length;
+  }
+  if (c === '"') {
+    let j = i2 + 1;
+    while (j < sql2.length) {
+      if (sql2[j] === '"') {
+        if (sql2[j + 1] === '"') j += 2;
+        else return j + 1;
+      } else j++;
+    }
+    return sql2.length;
+  }
+  if (c === "$") {
+    const m = /^\$([A-Za-z_\u0080-￿][A-Za-z0-9_\u0080-￿]*)?\$/.exec(sql2.slice(i2, i2 + 66));
+    if (m && !/[A-Za-z0-9_]/.test(sql2[i2 - 1] ?? "")) {
+      const tag = m[0];
+      const close = sql2.indexOf(tag, i2 + tag.length);
+      return close === -1 ? sql2.length : close + tag.length;
+    }
+  }
+  return i2;
+}
+function splitStatements(sql2) {
+  const out = [];
+  let start = 0;
+  let i2 = 0;
+  const push = (end) => {
+    const raw = sql2.slice(start, end);
+    const lead = raw.length - raw.trimStart().length;
+    const text = raw.trim();
+    if (text && stripComments(text).trim()) out.push({ text, start: start + lead, end: start + lead + text.length });
+  };
+  while (i2 < sql2.length) {
+    const after = skip(sql2, i2);
+    if (after !== i2) {
+      i2 = after;
+      continue;
+    }
+    if (sql2[i2] === ";") {
+      push(i2);
+      start = i2 + 1;
+    }
+    i2++;
+  }
+  push(sql2.length);
+  return out;
+}
+function statementAt(sql2, offset) {
+  const statements = splitStatements(sql2);
+  let best = null;
+  for (const s of statements) {
+    if (offset >= s.start && offset <= s.end + 1) return s;
+    if (s.end < offset) best = s;
+  }
+  return best ?? statements[0] ?? null;
+}
+function stripComments(sql2) {
+  let out = "";
+  let i2 = 0;
+  while (i2 < sql2.length) {
+    const c = sql2[i2];
+    if (c === "-" && sql2[i2 + 1] === "-" || c === "/" && sql2[i2 + 1] === "*") {
+      i2 = skip(sql2, i2);
+      out += " ";
+      continue;
+    }
+    const after = skip(sql2, i2);
+    if (after !== i2) {
+      out += sql2.slice(i2, after);
+      i2 = after;
+      continue;
+    }
+    out += c;
+    i2++;
+  }
+  return out;
+}
+
 // src/editor/theme.ts
 var base2 = EditorView.theme({
   "&": {
@@ -23707,23 +23817,304 @@ function defaultSchemaOf(schema) {
   return names.includes("public") ? "public" : names[0];
 }
 
-// src/editor/main.ts
+// src/editor/grid.ts
+var ROW_H = 22;
+var PAGE = 200;
+var OVERSCAN = 8;
+var NUM_W = 52;
+function columnWidths(columns, sample) {
+  return columns.map((c, i2) => {
+    let chars = Math.max(c.name.length, c.type.length * 0.8);
+    for (const row of sample.slice(0, 100)) chars = Math.max(chars, Math.min((row[i2] ?? "NULL").length, 60));
+    return Math.round(Math.min(360, Math.max(64, chars * 7.4 + 18)));
+  });
+}
+function toTsv(columns, rows, withHeaders) {
+  const clean = (v) => v === null ? "" : v.replace(/[\t\r\n]+/g, " ");
+  const lines = rows.map((r) => r.map(clean).join("	"));
+  return (withHeaders ? [columns.map((c) => c.name).join("	"), ...lines] : lines).join("\n");
+}
+var Grid = class {
+  element;
+  #viewport;
+  #head;
+  #body;
+  #loadPage;
+  #columns;
+  #rowCount;
+  #cache = /* @__PURE__ */ new Map();
+  #loading = /* @__PURE__ */ new Set();
+  #widths;
+  #anchor = null;
+  #focus = null;
+  #frame = 0;
+  constructor(columns, rowCount, first, loadPage) {
+    this.#columns = columns;
+    this.#rowCount = rowCount;
+    this.#loadPage = loadPage;
+    first.rows.forEach((row, i2) => this.#cache.set(first.offset + i2, row));
+    this.#widths = columnWidths(columns, first.rows);
+    this.#head = document.createElement("div");
+    this.#head.className = "grid-head";
+    this.#body = document.createElement("div");
+    this.#body.className = "grid-body";
+    this.#viewport = document.createElement("div");
+    this.#viewport.className = "grid-viewport";
+    this.#viewport.tabIndex = 0;
+    this.#viewport.append(this.#head, this.#body);
+    this.element = this.#viewport;
+    const total = NUM_W + this.#widths.reduce((a, b) => a + b, 0);
+    this.#head.style.width = `${total}px`;
+    this.#body.style.width = `${total}px`;
+    this.#body.style.height = `${rowCount * ROW_H}px`;
+    this.#renderHead();
+    this.#viewport.addEventListener("scroll", () => this.#schedule());
+    this.#viewport.addEventListener("mousedown", (e) => this.#select(e));
+    this.#viewport.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
+        e.preventDefault();
+        this.copy(false);
+      }
+    });
+    new ResizeObserver(() => this.#schedule()).observe(this.#viewport);
+    this.#schedule();
+  }
+  #renderHead() {
+    const cells = [this.#cell("#", NUM_W, "num head")];
+    this.#columns.forEach((c, i2) => {
+      const cell = this.#cell("", this.#widths[i2] ?? 80, "head");
+      const name2 = document.createElement("span");
+      name2.className = "col-name";
+      name2.textContent = c.name;
+      const type = document.createElement("span");
+      type.className = "col-type";
+      type.textContent = c.type;
+      cell.append(name2, type);
+      cell.title = `${c.name} (${c.type})`;
+      cells.push(cell);
+    });
+    this.#head.replaceChildren(...cells);
+  }
+  #cell(text, width, className) {
+    const cell = document.createElement("div");
+    cell.className = `cell ${className}`;
+    cell.style.width = `${width}px`;
+    if (text) cell.textContent = text;
+    return cell;
+  }
+  #schedule() {
+    if (this.#frame) return;
+    this.#frame = requestAnimationFrame(() => {
+      this.#frame = 0;
+      this.#render();
+    });
+  }
+  #inSelection(row, col) {
+    if (!this.#anchor || !this.#focus) return false;
+    const [r0, r1] = [Math.min(this.#anchor.row, this.#focus.row), Math.max(this.#anchor.row, this.#focus.row)];
+    const [c0, c1] = [Math.min(this.#anchor.col, this.#focus.col), Math.max(this.#anchor.col, this.#focus.col)];
+    return row >= r0 && row <= r1 && col >= c0 && col <= c1;
+  }
+  #render() {
+    const headH = this.#head.offsetHeight;
+    const top2 = Math.max(0, this.#viewport.scrollTop - headH);
+    const first = Math.max(0, Math.floor(top2 / ROW_H) - OVERSCAN);
+    const last2 = Math.min(this.#rowCount, Math.ceil((top2 + this.#viewport.clientHeight) / ROW_H) + OVERSCAN);
+    const rows = [];
+    for (let r = first; r < last2; r++) {
+      const data = this.#cache.get(r);
+      if (!data) this.#load(r);
+      const row = document.createElement("div");
+      row.className = "grid-row";
+      row.style.top = `${r * ROW_H}px`;
+      row.append(this.#cell(String(r + 1), NUM_W, "num"));
+      this.#columns.forEach((_, c) => {
+        const value = data ? data[c] ?? null : void 0;
+        const cell = this.#cell("", this.#widths[c] ?? 80, value === null ? "null" : "");
+        cell.textContent = value === void 0 ? "…" : value === null ? "NULL" : value;
+        cell.dataset.row = String(r);
+        cell.dataset.col = String(c);
+        if (this.#inSelection(r, c)) cell.classList.add("selected");
+        row.append(cell);
+      });
+      rows.push(row);
+    }
+    this.#body.replaceChildren(...rows);
+  }
+  #load(row) {
+    const page = Math.floor(row / PAGE);
+    if (this.#loading.has(page)) return;
+    this.#loading.add(page);
+    void this.#loadPage(page * PAGE, PAGE).then((result) => {
+      result?.rows.forEach((r, i2) => this.#cache.set(result.offset + i2, r));
+      this.#schedule();
+    });
+  }
+  #select(event) {
+    const target = event.target.closest(".cell[data-row]");
+    if (!target) return;
+    const cell = { row: Number(target.dataset.row), col: Number(target.dataset.col) };
+    if (event.shiftKey && this.#anchor) this.#focus = cell;
+    else {
+      this.#anchor = cell;
+      this.#focus = cell;
+    }
+    this.#viewport.focus();
+    this.#schedule();
+  }
+  /** Copies the selected cells (or every loaded row when nothing is selected) as TSV. */
+  copy(withHeaders) {
+    let rows;
+    let columns = this.#columns;
+    if (this.#anchor && this.#focus) {
+      const [r0, r1] = [Math.min(this.#anchor.row, this.#focus.row), Math.max(this.#anchor.row, this.#focus.row)];
+      const [c0, c1] = [Math.min(this.#anchor.col, this.#focus.col), Math.max(this.#anchor.col, this.#focus.col)];
+      columns = this.#columns.slice(c0, c1 + 1);
+      rows = [];
+      for (let r = r0; r <= r1; r++) rows.push((this.#cache.get(r) ?? []).slice(c0, c1 + 1));
+    } else {
+      rows = [...this.#cache.keys()].sort((a, b) => a - b).map((k) => this.#cache.get(k) ?? []);
+    }
+    const tsv = toTsv(columns, rows, withHeaders);
+    copyToClipboard(tsv);
+    return tsv;
+  }
+};
+function copyToClipboard(text) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.append(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
+}
+
+// src/editor/results.ts
 var $ = (id) => document.getElementById(id);
-var picker = $("connection");
-var badges = $("badges");
-var statusEl = $("status");
-var positionEl = $("position");
-var messagesEl = $("messages");
-var refreshButton = $("refresh-schema");
+var Results = class {
+  #dataTab = $("tab-data");
+  #messagesTab = $("tab-messages");
+  #dataPane = $("data");
+  #messagesPane = $("messages");
+  #picker = $("result-picker");
+  #gridHost = $("grid");
+  #loadPage;
+  #results = [];
+  #grid = null;
+  #shown = -1;
+  constructor(loadPage) {
+    this.#loadPage = loadPage;
+    this.#dataTab.addEventListener("click", () => this.tab("data"));
+    this.#messagesTab.addEventListener("click", () => this.tab("messages"));
+    this.#picker.addEventListener("change", () => void this.show(Number(this.#picker.value)));
+    $("copy")?.addEventListener("click", () => this.#grid?.copy(false));
+    $("copy-headers")?.addEventListener("click", () => this.#grid?.copy(true));
+  }
+  tab(which) {
+    const data = which === "data";
+    this.#dataTab.classList.toggle("selected", data);
+    this.#messagesTab.classList.toggle("selected", !data);
+    this.#dataTab.setAttribute("aria-selected", String(data));
+    this.#messagesTab.setAttribute("aria-selected", String(!data));
+    this.#dataPane.hidden = !data;
+    this.#messagesPane.hidden = data;
+  }
+  reset() {
+    this.#results = [];
+    this.#grid = null;
+    this.#shown = -1;
+    this.#picker.replaceChildren();
+    this.#picker.hidden = true;
+    this.#gridHost.replaceChildren(placeholder("Running…"));
+    this.#messagesPane.replaceChildren();
+    this.#dataTab.disabled = false;
+  }
+  message(text, kind = "") {
+    const line = document.createElement("div");
+    line.className = kind;
+    line.textContent = text;
+    this.#messagesPane.append(line);
+    this.#messagesPane.scrollTop = this.#messagesPane.scrollHeight;
+  }
+  error(error, where) {
+    const parts = [`ERROR: ${error.detail ?? error.message}`];
+    if (error.sqlstate) parts.push(`SQLSTATE ${error.sqlstate}`);
+    if (where) parts.push(where);
+    this.message(parts.join(" · "), "error");
+  }
+  add(result) {
+    this.#results.push(result);
+    if (result.columns.length === 0) return;
+    const option = new Option(`Result ${result.index + 1}: ${result.rowCount}${result.truncated ? "+" : ""} rows`, String(result.index));
+    this.#picker.append(option);
+    this.#picker.hidden = this.#picker.options.length < 2;
+    if (this.#shown === -1) void this.show(result.index);
+  }
+  /** Called when a run ends: shows Messages if nothing returned rows. */
+  finish() {
+    if (this.#shown === -1) {
+      this.#gridHost.replaceChildren(placeholder("No rows returned. See Messages."));
+      this.tab("messages");
+    }
+  }
+  async show(index) {
+    const result = this.#results.find((r) => r.index === index);
+    if (!result) return;
+    this.#shown = index;
+    this.#picker.value = String(index);
+    this.tab("data");
+    if (result.rowCount === 0) {
+      this.#gridHost.replaceChildren(placeholder(`No rows. Columns: ${result.columns.map((c) => c.name).join(", ")}`));
+      return;
+    }
+    const first = await this.#loadPage(index, 0, 200);
+    if (this.#shown !== index) return;
+    if (!first.ok) {
+      this.#gridHost.replaceChildren(placeholder(first.error.message));
+      return;
+    }
+    this.#grid = new Grid(result.columns, result.rowCount, first.data, async (offset, limit) => {
+      const page = await this.#loadPage(index, offset, limit);
+      return page.ok ? page.data : null;
+    });
+    this.#gridHost.replaceChildren(this.#grid.element);
+  }
+};
+function placeholder(text) {
+  const p = document.createElement("p");
+  p.className = "placeholder muted";
+  p.textContent = text;
+  return p;
+}
+
+// src/editor/main.ts
+var $2 = (id) => document.getElementById(id);
+var picker = $2("connection");
+var badges = $2("badges");
+var statusEl = $2("status");
+var positionEl = $2("position");
+var txEl = $2("tx");
+var rowsEl = $2("rows");
+var timeEl = $2("time");
+var runButton = $2("run");
+var runAtButton = $2("run-at");
+var stopButton = $2("stop");
+var commitButton = $2("commit");
+var rollbackButton = $2("rollback");
+var autocommitBox = $2("autocommit");
+var refreshButton = $2("refresh-schema");
+var TAB_ID = crypto.randomUUID();
 function setText(node, text) {
   if (node) node.textContent = text;
-}
-function note(text, kind = "") {
-  if (!messagesEl) return;
-  const line = document.createElement("div");
-  line.className = kind;
-  line.textContent = `${(/* @__PURE__ */ new Date()).toLocaleTimeString()}  ${text}`;
-  messagesEl.prepend(line);
 }
 function badge(text, kind) {
   const b = document.createElement("span");
@@ -23742,24 +24133,119 @@ var language2 = new Compartment();
 var sqlLanguage = (schema) => {
   if (!schema) return sql({ dialect: PostgreSQL, upperCaseKeywords: false });
   const defaultSchema = defaultSchemaOf(schema);
-  return sql({
-    dialect: PostgreSQL,
-    upperCaseKeywords: false,
-    schema: toNamespace(schema),
-    ...defaultSchema ? { defaultSchema } : {}
-  });
+  return sql({ dialect: PostgreSQL, upperCaseKeywords: false, schema: toNamespace(schema), ...defaultSchema ? { defaultSchema } : {} });
 };
 var profiles = [];
 var current = null;
 var schemaFor = null;
+var runId = null;
+var tx = "idle";
+var totalRows = 0;
+var results = new Results(
+  (index, offset, limit) => request(orca.plugin.request("pg.query.page", { tabId: TAB_ID, runId: runId ?? "", index, offset, limit }))
+);
+function setRunning(on) {
+  if (runButton) runButton.disabled = on;
+  if (runAtButton) runAtButton.disabled = on;
+  if (stopButton) stopButton.disabled = !on;
+  if (on) setText(statusEl, "Running…");
+  updateTx();
+}
+function updateTx() {
+  const running = stopButton ? !stopButton.disabled : false;
+  if (commitButton) commitButton.disabled = running || tx !== "active";
+  if (rollbackButton) rollbackButton.disabled = running || tx === "idle";
+  if (txEl) {
+    txEl.textContent = tx === "idle" ? "" : tx === "active" ? "Transaction open" : "Transaction failed: roll back";
+    txEl.className = `tx ${tx}`;
+  }
+}
 async function main() {
   const session = await orca.document.session();
-  const execute = () => {
-    note(current ? `Running queries on “${current.name}” arrives in M5.` : "Pick a connection first (toolbar, top left).");
+  const lineCol = (offset) => {
+    const line = view.state.doc.lineAt(Math.min(offset, view.state.doc.length));
+    return `line ${line.number}, column ${offset - line.from + 1}`;
+  };
+  const run = async (scope) => {
+    if (!current) {
+      results.reset();
+      results.message("Pick a connection first (toolbar, top left).", "error");
+      results.finish();
+      return true;
+    }
+    if (stopButton && !stopButton.disabled) return true;
+    const state = view.state;
+    const range = state.selection.main;
+    let text;
+    let base3;
+    if (scope === "statement") {
+      const statement = statementAt(state.doc.toString(), range.head);
+      if (!statement) return true;
+      text = statement.text;
+      base3 = statement.start;
+    } else if (!range.empty) {
+      text = state.sliceDoc(range.from, range.to);
+      base3 = range.from;
+    } else {
+      text = state.doc.toString();
+      base3 = 0;
+    }
+    results.reset();
+    totalRows = 0;
+    setText(rowsEl, "");
+    setText(timeEl, "");
+    setRunning(true);
+    const started = await request(
+      orca.plugin.request(
+        "pg.query.run",
+        { tabId: TAB_ID, profileId: current.id, sql: text, baseOffset: base3, autocommit: autocommitBox?.checked !== false },
+        { timeoutMs: 6e4 }
+      )
+    );
+    if (!started.ok) {
+      setRunning(false);
+      results.error(started.error, "");
+      if (started.error.code === "password_required" || started.error.code === "signin_required") {
+        results.message("Connect to this server in the PostgreSQL panel first (it asks for the password or sign-in).", "muted");
+      }
+      results.finish();
+      setText(statusEl, "Not run");
+      return true;
+    }
+    runId = started.data.runId;
+    if (started.data.statements === 0) results.message("Nothing to run.", "muted");
     return true;
   };
+  const onEvent = (event) => {
+    if (event.tabId !== TAB_ID || event.runId !== runId) return;
+    if (event.kind !== "done") for (const notice of event.notices) results.message(notice, "notice");
+    if (event.kind === "statement") {
+      const r = event.result;
+      const count = r.count === null ? "" : ` ${r.count}`;
+      const more = r.truncated ? ` (showing the first ${r.rowCount}; raise the row limit in settings for more)` : "";
+      results.message(`✓ ${r.command}${count} · ${r.ms} ms${more}`, "ok");
+      if (r.columns.length) totalRows += r.rowCount;
+      results.add(r);
+    } else if (event.kind === "error") {
+      const where = event.at === null ? `statement ${event.statementIndex + 1}` : lineCol(event.at);
+      results.error(event.error, where);
+      if (event.at !== null) {
+        const pos = Math.min(event.at, view.state.doc.length);
+        view.dispatch({ selection: EditorSelection.single(pos, Math.min(pos + 1, view.state.doc.length)), scrollIntoView: true });
+      }
+    } else {
+      tx = event.tx;
+      setRunning(false);
+      results.finish();
+      setText(timeEl, `${event.ms} ms`);
+      setText(rowsEl, totalRows ? `${totalRows} row${totalRows === 1 ? "" : "s"}` : "");
+      setText(statusEl, event.cancelled ? "Cancelled" : "Done");
+      if (event.cancelled) results.message("Query cancelled.", "error");
+      view.focus();
+    }
+  };
   const view = new EditorView({
-    parent: $("editor"),
+    parent: $2("editor"),
     state: EditorState.create({
       doc: session.value,
       extensions: [
@@ -23778,8 +24264,9 @@ async function main() {
         EditorState.readOnly.of(session.readOnly),
         Prec.highest(
           keymap.of([
-            { key: "F5", run: execute, preventDefault: true },
-            { key: "Mod-Enter", run: execute, preventDefault: true },
+            { key: "F5", run: () => (void run("auto"), true), preventDefault: true },
+            { key: "Mod-Enter", run: () => (void run("auto"), true), preventDefault: true },
+            { key: "Alt-F5", run: () => (void run("statement"), true), preventDefault: true },
             { key: "Mod-/", run: toggleComment }
           ])
         ),
@@ -23807,9 +24294,7 @@ async function main() {
     if (current?.id !== target.id) return;
     if (!result.ok) {
       schemaFor = null;
-      const hint = result.error.code === "password_required" || result.error.code === "signin_required" ? " Connect to it in the PostgreSQL panel first." : "";
-      setText(statusEl, "Autocomplete: keywords only");
-      note(`${result.error.message}${hint}`, "error");
+      setText(statusEl, "Autocomplete: keywords only (connect in the PostgreSQL panel for table names)");
       view.dispatch({ effects: language2.reconfigure(sqlLanguage()) });
       return;
     }
@@ -23840,10 +24325,12 @@ async function main() {
     const next = wanted ? profiles.find((p) => p.name.toLowerCase() === wanted.toLowerCase()) ?? null : null;
     if (next?.id === current?.id && (next !== null || wanted === null)) return;
     current = next;
+    tx = "idle";
+    updateTx();
     renderPicker();
     renderBadges();
     if (wanted && !next) setText(statusEl, `No connection named “${wanted}”`);
-    else if (!next) setText(statusEl, "No connection");
+    else if (!next) setText(statusEl, "No connection: choose one in the toolbar");
     await loadSchema();
   }
   const loadProfiles = async () => {
@@ -23851,7 +24338,6 @@ async function main() {
       profiles = await orca.plugin.request("pg.profiles.list");
     } catch {
       profiles = [];
-      note("Could not load connections.", "error");
     }
     current = null;
     schemaFor = null;
@@ -23871,15 +24357,33 @@ async function main() {
     view.dispatch({ changes: headerChange(view.state.doc.toString(), chosen.name) });
     view.focus();
   });
+  runButton?.addEventListener("click", () => void run("auto"));
+  runAtButton?.addEventListener("click", () => void run("statement"));
+  stopButton?.addEventListener("click", () => void request(orca.plugin.request("pg.query.cancel", { tabId: TAB_ID })));
+  const endTx = async (action) => {
+    const result = await request(orca.plugin.request("pg.query.tx", { tabId: TAB_ID, action }));
+    if (result.ok) {
+      tx = result.data.tx;
+      results.message(action === "commit" ? "✓ COMMIT" : "✓ ROLLBACK", "ok");
+    } else results.error(result.error, "");
+    results.tab("messages");
+    updateTx();
+  };
+  commitButton?.addEventListener("click", () => void endTx("commit"));
+  rollbackButton?.addEventListener("click", () => void endTx("rollback"));
   refreshButton?.addEventListener("click", () => void loadSchema(true));
-  $("run")?.addEventListener("click", () => execute());
   session.onReplace((value) => {
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } });
   });
   orca.plugin.on("pg.changed", ({ reason }) => {
     if (reason === "profiles") void loadProfiles();
   });
+  orca.plugin.on("pg.query.event", onEvent);
+  window.addEventListener("pagehide", () => void request(orca.plugin.request("pg.query.close", { tabId: TAB_ID })));
+  updateTx();
   await loadProfiles();
   view.focus();
 }
-main().catch((error) => note(`Editor failed to start: ${String(error?.message ?? error)}`, "error"));
+main().catch((error) => {
+  results.message(`Editor failed to start: ${String(error?.message ?? error)}`, "error");
+});

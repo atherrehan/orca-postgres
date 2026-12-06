@@ -192,3 +192,157 @@ body.production .toolbar {
 .messages .ok {
   color: var(--ps-ok);
 }
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.tx {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tx.active {
+  color: var(--orca-warning, #c98a00);
+}
+
+.tx.failed {
+  color: var(--orca-error, #d14343);
+}
+
+.tabs .spacer {
+  flex: 1;
+}
+
+.tabs {
+  align-items: center;
+}
+
+.mini,
+.mini-select {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--ps-border);
+  border-radius: 3px;
+  background: var(--orca-background);
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+}
+
+.pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+#data {
+  display: flex;
+}
+
+#data[hidden] {
+  display: none;
+}
+
+.grid-host {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.grid-viewport {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+  outline: none;
+  font: 12px/22px ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.grid-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  background: var(--orca-background);
+  border-bottom: 1px solid var(--ps-border);
+}
+
+.grid-body {
+  position: relative;
+}
+
+.grid-row {
+  position: absolute;
+  left: 0;
+  display: flex;
+  height: 22px;
+}
+
+.cell {
+  box-sizing: border-box;
+  flex: none;
+  padding: 0 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-right: 1px solid var(--ps-border);
+  border-bottom: 1px solid color-mix(in srgb, var(--orca-foreground) 7%, transparent);
+}
+
+.cell.head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 38px;
+  line-height: 15px;
+  font-family: system-ui, sans-serif;
+}
+
+.col-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.col-type {
+  font-size: 10.5px;
+  opacity: 0.55;
+}
+
+.cell.num {
+  text-align: right;
+  opacity: 0.5;
+  background: var(--ps-subtle);
+}
+
+.cell.null {
+  opacity: 0.45;
+  font-style: italic;
+}
+
+.cell.selected {
+  background: color-mix(in srgb, #4f8cff 28%, transparent);
+}
+
+.placeholder {
+  padding: 10px 12px;
+  margin: 0;
+}
+
+.messages .notice {
+  color: #56b6c2;
+}
+
+.messages .muted {
+  opacity: 0.65;
+}
+
+.statusbar span:not(.spacer):not(:empty) + span:not(.spacer):not(:empty)::before {
+  content: '·';
+  margin-right: 8px;
+  opacity: 0.5;
+}

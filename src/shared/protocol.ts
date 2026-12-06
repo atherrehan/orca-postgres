@@ -115,6 +115,50 @@ export type CompletionSchema = {
   truncated: boolean
 }
 
+export type TxState = 'idle' | 'active' | 'failed'
+
+export type ResultColumn = { name: string; type: string }
+
+/** One statement's outcome. Rows are fetched separately, in pages. */
+export type StatementResult = {
+  index: number
+  command: string
+  /** Rows returned (row queries) or affected (INSERT/UPDATE/DELETE…). */
+  count: number | null
+  columns: ResultColumn[]
+  /** Rows held in the worker for this result (≤ the row limit). */
+  rowCount: number
+  /** More rows existed than the row limit allowed. */
+  truncated: boolean
+  ms: number
+}
+
+export type RunEvent =
+  | { tabId: string; runId: string; kind: 'statement'; result: StatementResult; notices: string[] }
+  | {
+      tabId: string
+      runId: string
+      kind: 'error'
+      error: PublicError
+      /** Offset of the error in the editor document, when PostgreSQL reported a position. */
+      at: number | null
+      statementIndex: number
+      notices: string[]
+    }
+  | { tabId: string; runId: string; kind: 'done'; ms: number; tx: TxState; cancelled: boolean }
+
+export type RunInput = {
+  tabId: string
+  profileId: string
+  sql: string
+  /** Where `sql` starts in the editor document, to map error positions back. */
+  baseOffset: number
+  autocommit: boolean
+}
+
+/** A page of rows: every value is the text PostgreSQL sent (null stays null), long values clipped. */
+export type RowPage = { offset: number; rows: (string | null)[][]; clipped: boolean }
+
 declare module 'orca' {
   interface PluginRequests {
     'pg.state': { output: StudioState }
@@ -138,11 +182,23 @@ declare module 'orca' {
     'pg.browser.children': { input: { id: string; ref: NodeRef }; output: Result<TreeChildren> }
     /** Tables and columns of a profile's database, for autocompletion in the Query Tool. */
     'pg.editor.schema': { input: { id: string }; output: Result<CompletionSchema> }
+    /** Starts running SQL in a Query Tool tab's own session; progress arrives as `pg.query.event`. */
+    'pg.query.run': { input: RunInput; output: Result<{ runId: string; statements: number }> }
+    /** Cancels the running statement of a tab. */
+    'pg.query.cancel': { input: { tabId: string }; output: Result<null> }
+    /** Rows of one result of the latest run. */
+    'pg.query.page': { input: { tabId: string; runId: string; index: number; offset: number; limit: number }; output: Result<RowPage> }
+    /** Commit or roll back the tab's open transaction. */
+    'pg.query.tx': { input: { tabId: string; action: 'commit' | 'rollback' }; output: Result<{ tx: TxState }> }
+    /** Closes a tab's session (tab closed). */
+    'pg.query.close': { input: { tabId: string }; output: Result<null> }
   }
   interface PluginPanelEvents {
     /** Something changed (connections, profiles); panels and editors reload what they show. */
     'pg.changed': { reason: string }
     /** A browser sign-in finished. */
     'pg.signin': { profileId: string; ok: boolean; message?: string }
+    /** Progress of a Query Tool run. */
+    'pg.query.event': RunEvent
   }
 }

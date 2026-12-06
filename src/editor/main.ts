@@ -1,36 +1,42 @@
-// Query Tool (custom editor for .pgsql, optional for .sql): CodeMirror with the PostgreSQL dialect,
-// a connection picker that writes only the connection's name into the file's first line, and
-// autocompletion from that connection's real schema. Running queries arrives in M5.
-import { Compartment, EditorState, Prec } from '@codemirror/state'
+// Query Tool (custom editor for .pgsql, optional for .sql). CodeMirror with the PostgreSQL dialect; a
+// connection picker that writes only the connection's name into the first line; autocompletion from
+// the real schema; and execution in the tab's own session: F5 / Ctrl+Enter run the selection or the
+// whole script, Alt+F5 the statement at the cursor, Stop cancels, and Commit/Rollback end a transaction.
+import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, toggleComment } from '@codemirror/commands'
 import { bracketMatching, indentOnInput } from '@codemirror/language'
 import { autocompletion, completionKeymap, closeBrackets } from '@codemirror/autocomplete'
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search'
 import { sql, PostgreSQL } from '@codemirror/lang-sql'
-import type { ProfileView, Result, CompletionSchema } from '../shared/protocol.ts'
+import type { CompletionSchema, ProfileView, Result, RunEvent, TxState } from '../shared/protocol.ts'
+import { statementAt } from '../shared/splitter.ts'
 import { studioTheme } from './theme.ts'
 import { headerChange, readConnectionName } from './header.ts'
 import { defaultSchemaOf, describeSchema, toNamespace } from './completion.ts'
+import { Results } from './results.ts'
 
 const $ = (id: string): HTMLElement | null => document.getElementById(id)
 const picker = $('connection') as HTMLSelectElement | null
 const badges = $('badges')
 const statusEl = $('status')
 const positionEl = $('position')
-const messagesEl = $('messages')
+const txEl = $('tx')
+const rowsEl = $('rows')
+const timeEl = $('time')
+const runButton = $('run') as HTMLButtonElement | null
+const runAtButton = $('run-at') as HTMLButtonElement | null
+const stopButton = $('stop') as HTMLButtonElement | null
+const commitButton = $('commit') as HTMLButtonElement | null
+const rollbackButton = $('rollback') as HTMLButtonElement | null
+const autocommitBox = $('autocommit') as HTMLInputElement | null
 const refreshButton = $('refresh-schema') as HTMLButtonElement | null
+
+/** This editor tab's own session id; the worker keeps one database connection per tab. */
+const TAB_ID = crypto.randomUUID()
 
 function setText(node: HTMLElement | null, text: string): void {
   if (node) node.textContent = text
-}
-
-function note(text: string, kind: '' | 'error' | 'ok' = ''): void {
-  if (!messagesEl) return
-  const line = document.createElement('div')
-  line.className = kind
-  line.textContent = `${new Date().toLocaleTimeString()}  ${text}`
-  messagesEl.prepend(line)
 }
 
 function badge(text: string, kind: string): HTMLElement {
@@ -52,24 +58,124 @@ const language = new Compartment()
 const sqlLanguage = (schema?: CompletionSchema) => {
   if (!schema) return sql({ dialect: PostgreSQL, upperCaseKeywords: false })
   const defaultSchema = defaultSchemaOf(schema)
-  return sql({
-    dialect: PostgreSQL,
-    upperCaseKeywords: false,
-    schema: toNamespace(schema),
-    ...(defaultSchema ? { defaultSchema } : {})
-  })
+  return sql({ dialect: PostgreSQL, upperCaseKeywords: false, schema: toNamespace(schema), ...(defaultSchema ? { defaultSchema } : {}) })
 }
 
 let profiles: ProfileView[] = []
 let current: ProfileView | null = null
 let schemaFor: string | null = null
+let runId: string | null = null
+let tx: TxState = 'idle'
+let totalRows = 0
+
+const results = new Results((index, offset, limit) =>
+  request(orca.plugin.request('pg.query.page', { tabId: TAB_ID, runId: runId ?? '', index, offset, limit }))
+)
+
+function setRunning(on: boolean): void {
+  if (runButton) runButton.disabled = on
+  if (runAtButton) runAtButton.disabled = on
+  if (stopButton) stopButton.disabled = !on
+  if (on) setText(statusEl, 'Running…')
+  updateTx()
+}
+
+function updateTx(): void {
+  const running = stopButton ? !stopButton.disabled : false
+  if (commitButton) commitButton.disabled = running || tx !== 'active'
+  if (rollbackButton) rollbackButton.disabled = running || tx === 'idle'
+  if (txEl) {
+    txEl.textContent = tx === 'idle' ? '' : tx === 'active' ? 'Transaction open' : 'Transaction failed: roll back'
+    txEl.className = `tx ${tx}`
+  }
+}
 
 async function main(): Promise<void> {
   const session = await orca.document!.session()
 
-  const execute = (): boolean => {
-    note(current ? `Running queries on “${current.name}” arrives in M5.` : 'Pick a connection first (toolbar, top left).')
+  const lineCol = (offset: number): string => {
+    const line = view.state.doc.lineAt(Math.min(offset, view.state.doc.length))
+    return `line ${line.number}, column ${offset - line.from + 1}`
+  }
+
+  const run = async (scope: 'auto' | 'statement'): Promise<boolean> => {
+    if (!current) {
+      results.reset()
+      results.message('Pick a connection first (toolbar, top left).', 'error')
+      results.finish()
+      return true
+    }
+    if (stopButton && !stopButton.disabled) return true
+    const state = view.state
+    const range = state.selection.main
+    let text: string
+    let base: number
+    if (scope === 'statement') {
+      const statement = statementAt(state.doc.toString(), range.head)
+      if (!statement) return true
+      text = statement.text
+      base = statement.start
+    } else if (!range.empty) {
+      text = state.sliceDoc(range.from, range.to)
+      base = range.from
+    } else {
+      text = state.doc.toString()
+      base = 0
+    }
+    results.reset()
+    totalRows = 0
+    setText(rowsEl, '')
+    setText(timeEl, '')
+    setRunning(true)
+    const started = await request(
+      orca.plugin.request(
+        'pg.query.run',
+        { tabId: TAB_ID, profileId: current.id, sql: text, baseOffset: base, autocommit: autocommitBox?.checked !== false },
+        { timeoutMs: 60_000 }
+      )
+    )
+    if (!started.ok) {
+      setRunning(false)
+      results.error(started.error, '')
+      if (started.error.code === 'password_required' || started.error.code === 'signin_required') {
+        results.message('Connect to this server in the PostgreSQL panel first (it asks for the password or sign-in).', 'muted')
+      }
+      results.finish()
+      setText(statusEl, 'Not run')
+      return true
+    }
+    runId = started.data.runId
+    if (started.data.statements === 0) results.message('Nothing to run.', 'muted')
     return true
+  }
+
+  const onEvent = (event: RunEvent): void => {
+    if (event.tabId !== TAB_ID || event.runId !== runId) return
+    if (event.kind !== 'done') for (const notice of event.notices) results.message(notice, 'notice')
+    if (event.kind === 'statement') {
+      const r = event.result
+      const count = r.count === null ? '' : ` ${r.count}`
+      const more = r.truncated ? ` (showing the first ${r.rowCount}; raise the row limit in settings for more)` : ''
+      results.message(`✓ ${r.command}${count} · ${r.ms} ms${more}`, 'ok')
+      if (r.columns.length) totalRows += r.rowCount
+      results.add(r)
+    } else if (event.kind === 'error') {
+      const where = event.at === null ? `statement ${event.statementIndex + 1}` : lineCol(event.at)
+      results.error(event.error, where)
+      if (event.at !== null) {
+        const pos = Math.min(event.at, view.state.doc.length)
+        view.dispatch({ selection: EditorSelection.single(pos, Math.min(pos + 1, view.state.doc.length)), scrollIntoView: true })
+      }
+    } else {
+      tx = event.tx
+      setRunning(false)
+      results.finish()
+      setText(timeEl, `${event.ms} ms`)
+      setText(rowsEl, totalRows ? `${totalRows} row${totalRows === 1 ? '' : 's'}` : '')
+      setText(statusEl, event.cancelled ? 'Cancelled' : 'Done')
+      if (event.cancelled) results.message('Query cancelled.', 'error')
+      view.focus()
+    }
   }
 
   const view = new EditorView({
@@ -92,8 +198,9 @@ async function main(): Promise<void> {
         EditorState.readOnly.of(session.readOnly),
         Prec.highest(
           keymap.of([
-            { key: 'F5', run: execute, preventDefault: true },
-            { key: 'Mod-Enter', run: execute, preventDefault: true },
+            { key: 'F5', run: () => (void run('auto'), true), preventDefault: true },
+            { key: 'Mod-Enter', run: () => (void run('auto'), true), preventDefault: true },
+            { key: 'Alt-F5', run: () => (void run('statement'), true), preventDefault: true },
             { key: 'Mod-/', run: toggleComment }
           ])
         ),
@@ -122,12 +229,7 @@ async function main(): Promise<void> {
     if (current?.id !== target.id) return
     if (!result.ok) {
       schemaFor = null
-      const hint =
-        result.error.code === 'password_required' || result.error.code === 'signin_required'
-          ? ' Connect to it in the PostgreSQL panel first.'
-          : ''
-      setText(statusEl, 'Autocomplete: keywords only')
-      note(`${result.error.message}${hint}`, 'error')
+      setText(statusEl, 'Autocomplete: keywords only (connect in the PostgreSQL panel for table names)')
       view.dispatch({ effects: language.reconfigure(sqlLanguage()) })
       return
     }
@@ -161,10 +263,12 @@ async function main(): Promise<void> {
     const next = wanted ? profiles.find((p) => p.name.toLowerCase() === wanted.toLowerCase()) ?? null : null
     if (next?.id === current?.id && (next !== null || wanted === null)) return
     current = next
+    tx = 'idle'
+    updateTx()
     renderPicker()
     renderBadges()
     if (wanted && !next) setText(statusEl, `No connection named “${wanted}”`)
-    else if (!next) setText(statusEl, 'No connection')
+    else if (!next) setText(statusEl, 'No connection: choose one in the toolbar')
     await loadSchema()
   }
 
@@ -173,7 +277,6 @@ async function main(): Promise<void> {
       profiles = await orca.plugin.request('pg.profiles.list')
     } catch {
       profiles = []
-      note('Could not load connections.', 'error')
     }
     current = null
     schemaFor = null
@@ -191,13 +294,25 @@ async function main(): Promise<void> {
       renderPicker()
       return
     }
-    // Only the connection's name goes into the file.
     view.dispatch({ changes: headerChange(view.state.doc.toString(), chosen.name) })
     view.focus()
   })
 
+  runButton?.addEventListener('click', () => void run('auto'))
+  runAtButton?.addEventListener('click', () => void run('statement'))
+  stopButton?.addEventListener('click', () => void request(orca.plugin.request('pg.query.cancel', { tabId: TAB_ID })))
+  const endTx = async (action: 'commit' | 'rollback'): Promise<void> => {
+    const result = await request(orca.plugin.request('pg.query.tx', { tabId: TAB_ID, action }))
+    if (result.ok) {
+      tx = result.data.tx
+      results.message(action === 'commit' ? '✓ COMMIT' : '✓ ROLLBACK', 'ok')
+    } else results.error(result.error, '')
+    results.tab('messages')
+    updateTx()
+  }
+  commitButton?.addEventListener('click', () => void endTx('commit'))
+  rollbackButton?.addEventListener('click', () => void endTx('rollback'))
   refreshButton?.addEventListener('click', () => void loadSchema(true))
-  $('run')?.addEventListener('click', () => execute())
 
   session.onReplace((value) => {
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })
@@ -205,9 +320,15 @@ async function main(): Promise<void> {
   orca.plugin.on('pg.changed', ({ reason }) => {
     if (reason === 'profiles') void loadProfiles()
   })
+  orca.plugin.on('pg.query.event', onEvent)
+  // Closing the tab closes its database session (and rolls back anything uncommitted).
+  window.addEventListener('pagehide', () => void request(orca.plugin.request('pg.query.close', { tabId: TAB_ID })))
 
+  updateTx()
   await loadProfiles()
   view.focus()
 }
 
-main().catch((error: unknown) => note(`Editor failed to start: ${String((error as Error)?.message ?? error)}`, 'error'))
+main().catch((error: unknown) => {
+  results.message(`Editor failed to start: ${String((error as Error)?.message ?? error)}`, 'error')
+})
