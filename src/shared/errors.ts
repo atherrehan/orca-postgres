@@ -20,6 +20,8 @@ export type StudioErrorCode =
   | 'timeout'
   | 'server_error'
   | 'cancelled'
+  | 'busy'
+  | 'no_session'
   | 'internal'
 
 export const ERROR_MESSAGES: Readonly<Record<StudioErrorCode, string>> = {
@@ -41,6 +43,8 @@ export const ERROR_MESSAGES: Readonly<Record<StudioErrorCode, string>> = {
   timeout: 'The server did not answer in time.',
   server_error: 'The server returned an error.',
   cancelled: 'Cancelled.',
+  busy: 'A query is already running in this tab. Stop it first.',
+  no_session: 'This tab has no open session. Run a query first.',
   internal: 'Something went wrong inside the plugin.'
 }
 

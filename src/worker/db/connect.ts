@@ -40,7 +40,7 @@ export function connectionOptions(profile: ConnectionProfile, password: Password
     connect_timeout: 15,
     max_lifetime: 30 * 60,
     connection: params,
-    onnotice: () => {}
+    onnotice: (_notice: { severity?: string; message?: string }) => {}
   }
 }
 
