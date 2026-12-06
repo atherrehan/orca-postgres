@@ -15,10 +15,11 @@ import { BrowserAuth, type MsalFactory } from './auth/msal.ts'
 import { children, completionSchema, databaseOf, validateRef } from './db/catalog.ts'
 import { mapError, testConnection, type Driver } from './db/connect.ts'
 import { Pools } from './db/pools.ts'
-import { QuerySession } from './db/runner.ts'
+import { MemoryBudget, QuerySession } from './db/runner.ts'
 import { KeyStore, type SecretsPort } from './keystore.ts'
 import { ProfileStore, validateDraft } from './profiles.ts'
 import { splitStatements } from '../shared/splitter.ts'
+import { dangers, readOnlyBypass } from '../shared/danger.ts'
 
 export type RuntimeDeps = {
   /** postgres.js; main.ts passes the real one, tests pass nothing or a fake. */
@@ -151,6 +152,29 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
     return saved
   }
 
+  /**
+   * Bumped whenever a profile is saved or deleted. A connection's password function only works for
+   * the generation it was created under, so an edit racing a connect can never send the new password
+   * to the old host.
+   */
+  const generations = new Map<string, number>()
+  const generation = (id: string): number => generations.get(id) ?? 0
+  const bumpGeneration = (id: string): void => void generations.set(id, generation(id) + 1)
+  /** Profiles being saved: nothing may connect for them until the save (keyring + profile) is done. */
+  const saving = new Set<string>()
+  /**
+   * The password function for a profile, valid only for the generation captured when the request
+   * started (`created`, taken before the profile was read) and never while that profile is saving.
+   */
+  const secretFor = (profile: ConnectionProfile, created: number): (() => Promise<string>) => {
+    return async () => {
+      if (saving.has(profile.id) || generation(profile.id) !== created) {
+        throw new StudioError('not_found', { detail: 'The connection settings changed; try again.' })
+      }
+      return passwordFor(profile, sessionPasswords.get(profile.id))
+    }
+  }
+
   orca.panels.handle('pg.state', async (): Promise<StudioState> => ({
     version: VERSION,
     connected: state.connected,
@@ -172,26 +196,42 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
       // sent somewhere it was not saved for.
       const before = draft.id ? await profiles.get(draft.id) : null
       const moved = before !== null && destinationChanged(before, draft)
-      const saved = await profiles.save(draft)
-      if (!remember || newPassword === null || (moved && typeof newPassword !== 'string')) {
-        await keys.forgetPassword(saved.id)
+      // While a profile and its keyring entry are being changed, nothing may connect with it: a
+      // connection could otherwise pair the old host with the new password (or the reverse).
+      if (draft.id) {
+        saving.add(draft.id)
+        bumpGeneration(draft.id)
       }
-      else if (typeof newPassword === 'string') await keys.savePassword(saved.id, newPassword)
-      // Settings changed: open connections reconnect with the new ones next time.
-      await closeProfile(saved.id)
-      changed('profiles')
-      return view(saved)
+      try {
+        const saved = await profiles.save(draft)
+        if (!remember || newPassword === null || (moved && typeof newPassword !== 'string')) {
+          await keys.forgetPassword(saved.id)
+        } else if (typeof newPassword === 'string') await keys.savePassword(saved.id, newPassword)
+        // Settings changed: open connections reconnect with the new ones next time.
+        await closeProfile(saved.id)
+        bumpGeneration(saved.id)
+        changed('profiles')
+        return view(saved)
+      } finally {
+        if (draft.id) saving.delete(draft.id)
+      }
     })
   )
 
   orca.panels.handle('pg.profiles.delete', (input) =>
     settle(async () => {
       const id = typeof input?.id === 'string' ? input.id : ''
-      await profiles.delete(id)
-      await keys.forgetPassword(id)
-      await closeProfile(id)
-      changed('profiles')
-      return null
+      saving.add(id)
+      bumpGeneration(id)
+      try {
+        await profiles.delete(id)
+        await keys.forgetPassword(id)
+        await closeProfile(id)
+        changed('profiles')
+        return null
+      } finally {
+        saving.delete(id)
+      }
     })
   )
 
@@ -248,9 +288,11 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
 
   const openPool = async (profileId: unknown, database: string | null, given?: unknown) => {
     if (!pools) throw new StudioError('internal')
-    const profile = await profiles.get(typeof profileId === 'string' ? profileId : '')
+    const id = typeof profileId === 'string' ? profileId : ''
+    const created = generation(id)
+    const profile = await profiles.get(id)
     if (typeof given === 'string' && given !== '') sessionPasswords.set(profile.id, given)
-    const secret = (): Promise<string> => passwordFor(profile, sessionPasswords.get(profile.id))
+    const secret = secretFor(profile, created)
     // Fail early (and without a network round trip) when a password is needed but missing.
     await secret()
     return { profile, sql: await pools.get(profile, database ?? profile.database, secret) }
@@ -303,6 +345,9 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
     })
   )
 
+  const MAX_SESSIONS = 20
+  /** One memory budget for all Query Tool results: 256M characters across every tab. */
+  const budget = new MemoryBudget(256 * 1024 * 1024)
   const TAB_ID = /^[A-Za-z0-9-]{8,64}$/
   const MAX_SCRIPT = 60 * 1024
   const tabIdOf = (value: unknown): string => {
@@ -327,25 +372,58 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
       const script = typeof input?.sql === 'string' ? input.sql : ''
       if (script.length > MAX_SCRIPT) throw new StudioError('invalid_profile', { field: 'sql', detail: 'Scripts over 60 KB cannot be run from the editor yet.' })
       const baseOffset = Number.isInteger(input?.baseOffset) && (input?.baseOffset ?? -1) >= 0 ? (input?.baseOffset as number) : 0
-      const profile = await profiles.get(typeof input?.profileId === 'string' ? input.profileId : '')
+      const requestedId = typeof input?.profileId === 'string' ? input.profileId : ''
+      const created = generation(requestedId) // before any await, so a racing save is always noticed
+      const profile = await profiles.get(requestedId)
       const settings = orca.grantedCapabilities.includes('settings:own') ? ((await orca.settings.get()) as Record<string, unknown>) : {}
       const rowLimit = Math.max(1, numberSetting(settings, 'rowLimit', 1000, 1_000_000))
       const timeoutSec = profile.production
         ? numberSetting(settings, 'productionStatementTimeoutSec', 60, 86_400)
         : numberSetting(settings, 'statementTimeoutSec', 0, 86_400)
 
+      // Production safety rail, enforced here and not only in the editor: dangerous statements need an
+      // explicit confirmation, checked before any connection is opened.
+      if (profile.production && input?.confirm !== true) {
+        const found = dangers(script)
+        if (found.length) {
+          throw new StudioError('confirm_required', {
+            detail: found.map((d) => `statement ${d.statementIndex + 1}: ${d.reason}`).join('; ')
+          })
+        }
+      }
+
+      // Read-only guard: the session starts read-only, but SQL could switch it back. Refuse that.
+      if (profile.readOnly) {
+        const bypass = readOnlyBypass(script)
+        if (bypass) {
+          throw new StudioError('read_only_violation', { detail: `statement ${bypass.statementIndex + 1}: ${bypass.snippet}` })
+        }
+      }
+
+      // From here to sessions.set there is no await, so two first runs for one tab cannot both create a
+      // session (and leak one).
       let session = sessions.get(tabId)
       if (session && session.profileId !== profile.id) {
-        await closeSession(tabId)
+        const old = session
+        sessions.delete(tabId)
+        void old.close()
         session = undefined
       }
       if (session?.running) throw new StudioError('busy')
       if (!session) {
-        const secret = (): Promise<string> => passwordFor(profile, sessionPasswords.get(profile.id))
-        await secret() // fail fast when a password or sign-in is missing
-        session = new QuerySession(deps.driver, profile, secret, timeoutSec * 1000)
-        sessions.set(tabId, session)
+        if (sessions.size >= MAX_SESSIONS) throw new StudioError('too_many_sessions')
+        const fresh = new QuerySession(deps.driver, profile, secretFor(profile, created), timeoutSec * 1000, budget)
+        session = fresh
+        sessions.set(tabId, fresh)
         countChanged()
+        try {
+          await secretFor(profile, created)() // fail fast when a password or sign-in is missing
+        } catch (error) {
+          if (sessions.get(tabId) === fresh) sessions.delete(tabId)
+          await fresh.close()
+          countChanged()
+          throw error
+        }
       }
       const runId = `run-${++runCounter}`
       const statements = splitStatements(script).length

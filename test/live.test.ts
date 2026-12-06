@@ -262,6 +262,59 @@ if (!live) {
     await worker.deactivate()
   })
 
+  test('live: production rail — unconfirmed TRUNCATE is refused; confirmed it reaches a read-only server that refuses it', async () => {
+    const { worker, id } = await queryWorker({}, { production: true, readOnly: true })
+    const refused = await worker.request('pg.query.run', { tabId: TAB, profileId: id, sql: 'truncate spike.items', baseOffset: 0, autocommit: true })
+    assert.equal(refused.ok, false)
+    if (!refused.ok) {
+      assert.equal(refused.error.code, 'confirm_required')
+      assert.match(refused.error.detail ?? '', /TRUNCATE/)
+    }
+    const confirmed = await worker.request('pg.query.run', { tabId: TAB, profileId: id, sql: 'truncate spike.items', baseOffset: 0, autocommit: true, confirm: true })
+    assert.ok(confirmed.ok, 'confirmed scripts are accepted')
+    const deadline = Date.now() + 20_000
+    const events = () =>
+      (worker.posts as { event: string; payload?: unknown }[])
+        .filter((p) => p.event === 'pg.query.event')
+        .map((p) => p.payload as Record<string, unknown>)
+        .filter((e) => confirmed.ok && e.runId === confirmed.data.runId)
+    while (!events().some((e) => e.kind === 'done') && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50))
+    const error = events().find((e) => e.kind === 'error') as { error: { sqlstate: string } } | undefined
+    assert.equal(error?.error.sqlstate, '25006', 'the read-only server refused it; nothing changed')
+    await worker.request('pg.query.close', { tabId: TAB })
+    await worker.deactivate()
+  })
+
+  test('live: review #4 — RETURNING streams and stops at the row limit (temp table only)', async () => {
+    const { worker, id } = await queryWorker({ rowLimit: 3 }, { readOnly: false })
+    const { events } = await runAndWait(worker, id, 'create temp table studio_ret(x int); insert into studio_ret select generate_series(1, 50) returning x')
+    const results = events.filter((e) => e.kind === 'statement').map((e) => e.result as { command: string; rowCount: number; truncated: boolean })
+    assert.deepEqual(results[1], { ...results[1], command: 'INSERT', rowCount: 3, truncated: true })
+    await worker.request('pg.query.close', { tabId: TAB })
+    await worker.deactivate()
+  })
+
+  test('live: re-check C — CALL of a procedure that COMMITs works, and FETCH from a cursor returns rows (temp objects only)', async () => {
+    const { worker, id } = await queryWorker({}, { readOnly: false })
+    const proc = await runAndWait(
+      worker,
+      id,
+      `create procedure pg_temp.studio_commit_proc() language plpgsql as $$ begin perform 1; commit; end $$;
+       call pg_temp.studio_commit_proc()`
+    )
+    assert.equal(proc.events.filter((e) => e.kind === 'error').length, 0, JSON.stringify(proc.events.filter((e) => e.kind === 'error')))
+    const fetched = await runAndWait(
+      worker,
+      id,
+      'begin; declare studio_c cursor for select g from generate_series(1, 5) g; fetch all from studio_c; commit'
+    )
+    const fetch = fetched.events.filter((e) => e.kind === 'statement').map((e) => e.result as { command: string; rowCount: number })[2]
+    assert.equal(fetch?.rowCount, 5)
+    assert.equal((fetched.events.find((e) => e.kind === 'done') as { tx: string }).tx, 'idle')
+    await worker.request('pg.query.close', { tabId: TAB })
+    await worker.deactivate()
+  })
+
   test('live: a host that does not exist is host_not_found', async () => {
     const { worker } = await mount()
     const result = await worker.request('pg.profiles.test', { draft: profile({ host: 'no-such-host.invalid', auth: { kind: 'password', remember: false } }) as never, password: 'x' })

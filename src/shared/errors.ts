@@ -21,6 +21,9 @@ export type StudioErrorCode =
   | 'server_error'
   | 'cancelled'
   | 'busy'
+  | 'confirm_required'
+  | 'read_only_violation'
+  | 'too_many_sessions'
   | 'no_session'
   | 'internal'
 
@@ -44,6 +47,9 @@ export const ERROR_MESSAGES: Readonly<Record<StudioErrorCode, string>> = {
   server_error: 'The server returned an error.',
   cancelled: 'Cancelled.',
   busy: 'A query is already running in this tab. Stop it first.',
+  confirm_required: 'This production script has statements that need confirming first.',
+  read_only_violation: 'This connection is read-only, so statements that turn read-only mode off are refused.',
+  too_many_sessions: 'Too many Query Tool tabs are connected. Close some first.',
   no_session: 'This tab has no open session. Run a query first.',
   internal: 'Something went wrong inside the plugin.'
 }

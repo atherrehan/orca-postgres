@@ -1,5 +1,15 @@
 import { assert, test } from 'orca/testing'
-import { nextTxState } from '../src/worker/db/runner.ts'
+import { MemoryBudget, nextTxState } from '../src/worker/db/runner.ts'
+
+test('re-check #4: one memory budget is shared and released', () => {
+  const budget = new MemoryBudget(100)
+  assert.ok(budget.reserve(60))
+  assert.ok(!budget.reserve(50), 'over the shared limit')
+  budget.release(60)
+  assert.ok(budget.reserve(100))
+  budget.release(1000)
+  assert.equal(budget.used, 0, 'never below zero')
+})
 import { columnWidths, toTsv } from '../src/editor/grid.ts'
 
 test('transaction state follows command tags', () => {

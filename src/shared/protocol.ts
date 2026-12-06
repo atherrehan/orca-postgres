@@ -154,6 +154,8 @@ export type RunInput = {
   /** Where `sql` starts in the editor document, to map error positions back. */
   baseOffset: number
   autocommit: boolean
+  /** The person confirmed this script's dangerous statements (production connections only). */
+  confirm?: boolean
 }
 
 /** A page of rows: every value is the text PostgreSQL sent (null stays null), long values clipped. */
