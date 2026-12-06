@@ -43,6 +43,8 @@
   "capabilities": [
     { "kind": "secrets:own" },
     { "kind": "storage:own" },
-    { "kind": "settings:own" }
+    { "kind": "settings:own" },
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" }
   ]
 }

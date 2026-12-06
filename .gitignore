@@ -31,3 +31,4 @@ Thumbs.db
 desktop.ini
 
 # NOTE: dist/ IS committed on purpose — Orca installs from the git tag and runs dist/ as is.
+.pgstudio/

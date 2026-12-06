@@ -14,7 +14,7 @@ const findings = []
 const fail = (file, message) => findings.push(`${file}: ${message}`)
 const rel = (path) => relative(root, path).split(sep).join('/')
 
-const SKIP_DIRS = new Set(['node_modules', '.orca', '.git', '.build-verify'])
+const SKIP_DIRS = new Set(['node_modules', '.orca', '.git', '.build-verify', '.pgstudio'])
 const SKIP_FILES = new Set(['.audit-private.txt', 'test/live.local.json'])
 
 function walk(dir) {
@@ -54,7 +54,9 @@ for (const path of frames) {
 // 3. Node modules the worker may use, and where
 const NODE_ALLOWED = {
   'node:child_process': ['src/worker/auth/azcli.ts'],
-  'node:http': ['src/worker/auth/msal.ts']
+  'node:http': ['src/worker/auth/msal.ts'],
+  'node:fs': ['src/worker/files.ts'],
+  'node:fs/promises': ['src/worker/files.ts']
 }
 for (const path of src) {
   const text = readFileSync(path, 'utf8')
@@ -76,7 +78,7 @@ for (const name of ['worker.mjs', 'panel.js', 'editor.js']) {
 // 5. Manifest: exactly the capabilities we explain in SECURITY.md
 const manifest = JSON.parse(readFileSync(join(root, 'orca-plugin.json'), 'utf8'))
 const capabilities = (manifest.capabilities ?? []).map((c) => c.kind).sort()
-const expected = ['secrets:own', 'settings:own', 'storage:own']
+const expected = ['secrets:own', 'settings:own', 'storage:own', 'workspace:read', 'workspace:write']
 if (JSON.stringify(capabilities) !== JSON.stringify(expected)) {
   fail('orca-plugin.json', `capabilities must be exactly ${expected.join(', ')}; got ${capabilities.join(', ')}`)
 }

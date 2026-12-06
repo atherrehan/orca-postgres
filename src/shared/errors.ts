@@ -25,6 +25,9 @@ export type StudioErrorCode =
   | 'read_only_violation'
   | 'too_many_sessions'
   | 'no_session'
+  | 'no_workspace'
+  | 'workspace_unsupported'
+  | 'permission_needed'
   | 'internal'
 
 export const ERROR_MESSAGES: Readonly<Record<StudioErrorCode, string>> = {
@@ -51,6 +54,9 @@ export const ERROR_MESSAGES: Readonly<Record<StudioErrorCode, string>> = {
   read_only_violation: 'This connection is read-only, so statements that turn read-only mode off are refused.',
   too_many_sessions: 'Too many Query Tool tabs are connected. Close some first.',
   no_session: 'This tab has no open session. Run a query first.',
+  no_workspace: 'Open a workspace in Orca first: query files are created in it.',
+  workspace_unsupported: 'Query files can only be created in a workspace on this computer.',
+  permission_needed: 'Opening query tabs needs the workspace permission. Approve PostgreSQL Studio again in the Orca plugin settings.',
   internal: 'Something went wrong inside the plugin.'
 }
 
