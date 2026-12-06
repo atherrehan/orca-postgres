@@ -20449,6 +20449,7 @@ function commandOf(statement2) {
 }
 var QuerySession = class {
   profileId;
+  database;
   #sql;
   #notices = [];
   #types = /* @__PURE__ */ new Map();
@@ -20460,6 +20461,7 @@ var QuerySession = class {
   #held = 0;
   constructor(driver, profile, password2, statementTimeoutMs, budget = new MemoryBudget(MAX_RESULT_CHARS)) {
     this.profileId = profile.id;
+    this.database = profile.database;
     this.#budget = budget;
     const options = connectionOptions(profile, password2, 1);
     if (statementTimeoutMs > 0) options.connection.statement_timeout = String(statementTimeoutMs);
@@ -21064,14 +21066,22 @@ function createRuntime(orca, deps = {}) {
   orca.panels.handle(
     "pg.editor.schema",
     (input) => settle(async () => {
-      const { profile, sql } = await openPool(input?.id, null);
+      const database = databaseName(input?.database);
+      const { profile, sql } = await openPool(input?.id, database);
       try {
-        return await completionSchema(sql, profile.database);
+        return await completionSchema(sql, database ?? profile.database);
       } catch (error2) {
         throw mapError(error2);
       }
     })
   );
+  const databaseName = (value2) => {
+    if (value2 === void 0 || value2 === null || value2 === "") return null;
+    if (typeof value2 !== "string" || value2.length > 63 || /[\u0000-\u001f\u007f]/.test(value2)) {
+      throw new StudioError("invalid_profile", { field: "database" });
+    }
+    return value2;
+  };
   const MAX_SESSIONS = 20;
   const budget = new MemoryBudget(256 * 1024 * 1024);
   const TAB_ID = /^[A-Za-z0-9-]{8,64}$/;
@@ -21100,7 +21110,9 @@ function createRuntime(orca, deps = {}) {
       const baseOffset = Number.isInteger(input?.baseOffset) && (input?.baseOffset ?? -1) >= 0 ? input?.baseOffset : 0;
       const requestedId = typeof input?.profileId === "string" ? input.profileId : "";
       const created = generation(requestedId);
-      const profile = await profiles.get(requestedId);
+      const database = databaseName(input?.database);
+      const stored = await profiles.get(requestedId);
+      const profile = database ? { ...stored, database } : stored;
       const settings = orca.grantedCapabilities.includes("settings:own") ? await orca.settings.get() : {};
       const rowLimit = Math.max(1, numberSetting(settings, "rowLimit", 1e3, 1e6));
       const timeoutSec = profile.production ? numberSetting(settings, "productionStatementTimeoutSec", 60, 86400) : numberSetting(settings, "statementTimeoutSec", 0, 86400);
@@ -21119,7 +21131,7 @@ function createRuntime(orca, deps = {}) {
         }
       }
       let session = sessions.get(tabId);
-      if (session && session.profileId !== profile.id) {
+      if (session && (session.profileId !== profile.id || session.database !== profile.database)) {
         const old = session;
         sessions.delete(tabId);
         void old.close();

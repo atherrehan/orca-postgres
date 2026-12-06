@@ -412,3 +412,36 @@ body.production .toolbar {
   background: #d14343;
   color: #fff;
 }
+
+.picker.db {
+  font-weight: 400;
+  max-width: 200px;
+}
+
+
+/* Toolbar never wraps: buttons keep their size, the badges (host name) shrink with an ellipsis. */
+.toolbar {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.toolbar > button,
+.toolbar > select,
+.toolbar > label,
+.toolbar > .sep {
+  flex: none;
+  white-space: nowrap;
+}
+
+.toolbar > .badges {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.badges .badge {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

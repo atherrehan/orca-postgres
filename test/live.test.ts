@@ -315,6 +315,37 @@ if (!live) {
     await worker.deactivate()
   })
 
+  test('live: the Query Tool runs in the chosen database, and switching reconnects', async () => {
+    const { worker, id } = await queryWorker()
+    const dbOf = async (database?: string): Promise<string | null> => {
+      const started = await worker.request('pg.query.run', {
+        tabId: TAB,
+        profileId: id,
+        ...(database ? { database } : {}),
+        sql: 'select current_database()',
+        baseOffset: 0,
+        autocommit: true
+      })
+      assert.ok(started.ok, JSON.stringify(started))
+      if (!started.ok) return null
+      const deadline = Date.now() + 20_000
+      const done = () =>
+        (worker.posts as { event: string; payload?: unknown }[]).some(
+          (p) => p.event === 'pg.query.event' && (p.payload as { runId: string; kind: string }).runId === started.data.runId && (p.payload as { kind: string }).kind === 'done'
+        )
+      while (!done() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50))
+      const page = await worker.request('pg.query.page', { tabId: TAB, runId: started.data.runId, index: 0, offset: 0, limit: 1 })
+      return page.ok ? (page.data.rows[0]?.[0] ?? null) : null
+    }
+    assert.equal(await dbOf(), live.database, 'default: the connection’s own database')
+    assert.equal(await dbOf('postgres'), 'postgres', 'switched in the same tab')
+    assert.equal(await dbOf(), live.database, 'and back')
+    const bad = await worker.request('pg.query.run', { tabId: TAB, profileId: id, database: 'a\nb', sql: 'select 1', baseOffset: 0, autocommit: true })
+    assert.equal(bad.ok, false, 'database names are validated')
+    await worker.request('pg.query.close', { tabId: TAB })
+    await worker.deactivate()
+  })
+
   test('live: a host that does not exist is host_not_found', async () => {
     const { worker } = await mount()
     const result = await worker.request('pg.profiles.test', { draft: profile({ host: 'no-such-host.invalid', auth: { kind: 'password', remember: false } }) as never, password: 'x' })

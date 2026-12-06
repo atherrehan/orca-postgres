@@ -12,7 +12,7 @@ import { sql, PostgreSQL } from '@codemirror/lang-sql'
 import type { CompletionSchema, ProfileView, Result, RunEvent, TxState } from '../shared/protocol.ts'
 import { statementAt } from '../shared/splitter.ts'
 import { studioTheme } from './theme.ts'
-import { headerChange, readConnectionName } from './header.ts'
+import { databaseChange, headerChange, readConnectionName, readDatabaseName } from './header.ts'
 import { defaultSchemaOf, describeSchema, toNamespace } from './completion.ts'
 import { Results } from './results.ts'
 import { confirmDangers } from './confirm.ts'
@@ -20,6 +20,7 @@ import { dangers, writesIn } from '../shared/danger.ts'
 
 const $ = (id: string): HTMLElement | null => document.getElementById(id)
 const picker = $('connection') as HTMLSelectElement | null
+const dbPicker = $('database') as HTMLSelectElement | null
 const badges = $('badges')
 const statusEl = $('status')
 const positionEl = $('position')
@@ -66,6 +67,11 @@ const sqlLanguage = (schema?: CompletionSchema) => {
 let profiles: ProfileView[] = []
 let current: ProfileView | null = null
 let schemaFor: string | null = null
+/** Database named in the file header (null: the connection's own). */
+let boundDb: string | null = null
+let databases: string[] = []
+/** The database queries run in: the header's choice, else the connection's own. */
+const database = (): string => boundDb ?? current?.database ?? ''
 let runId: string | null = null
 let tx: TxState = 'idle'
 let totalRows = 0
@@ -145,7 +151,15 @@ async function main(): Promise<void> {
     const started = await request(
       orca.plugin.request(
         'pg.query.run',
-        { tabId: TAB_ID, profileId: target.id, sql: text, baseOffset: base, autocommit: autocommitBox?.checked !== false, confirm: found.length > 0 },
+        {
+          tabId: TAB_ID,
+          profileId: target.id,
+          ...(database() !== target.database ? { database: database() } : {}),
+          sql: text,
+          baseOffset: base,
+          autocommit: autocommitBox?.checked !== false,
+          confirm: found.length > 0
+        },
         { timeoutMs: 60_000 }
       )
     )
@@ -236,12 +250,17 @@ async function main(): Promise<void> {
   })
 
   const loadSchema = async (force = false): Promise<void> => {
-    if (!current || (!force && schemaFor === current.id)) return
+    if (!current) return
+    const key = `${current.id}|${database()}`
+    if (!force && schemaFor === key) return
     const target = current
-    schemaFor = target.id
+    const db = database()
+    schemaFor = key
     setText(statusEl, 'Loading schema for autocomplete…')
-    const result = await request(orca.plugin.request('pg.editor.schema', { id: target.id }, { timeoutMs: 60_000 }))
-    if (current?.id !== target.id) return
+    const result = await request(
+      orca.plugin.request('pg.editor.schema', { id: target.id, database: db }, { timeoutMs: 60_000 })
+    )
+    if (current?.id !== target.id || database() !== db) return
     if (!result.ok) {
       schemaFor = null
       setText(statusEl, 'Autocomplete: keywords only (connect in the PostgreSQL panel for table names)')
@@ -267,17 +286,60 @@ async function main(): Promise<void> {
     const list: HTMLElement[] = []
     if (current?.production) list.push(badge('Production', 'danger'))
     if (current?.readOnly) list.push(badge('Read-only', ''))
-    if (current) list.push(badge(`${current.database} @ ${current.host}`, 'muted'))
+    if (current) list.push(badge(current.host, 'muted'))
     badges.replaceChildren(...list)
     document.body.dataset.color = current?.color ?? 'none'
     document.body.classList.toggle('production', current?.production === true)
   }
 
+  /** Fills the Database dropdown from the server's list (or just the connection's own database). */
+  const loadDatabases = async (): Promise<void> => {
+    if (!dbPicker) return
+    if (!current) {
+      databases = []
+      dbPicker.replaceChildren(new Option('—', ''))
+      dbPicker.disabled = true
+      return
+    }
+    const target = current
+    databases = [target.database]
+    renderDatabases()
+    const result = await request(orca.plugin.request('pg.browser.children', { id: target.id, ref: { kind: 'server' } }, { timeoutMs: 60_000 }))
+    if (current?.id !== target.id) return
+    if (result.ok) {
+      databases = [...new Set([target.database, ...result.data.nodes.map((n) => n.label)])].sort()
+      renderDatabases()
+    }
+  }
+
+  const renderDatabases = (): void => {
+    if (!dbPicker || !current) return
+    const selected = database()
+    const names = databases.includes(selected) ? databases : [...databases, selected]
+    dbPicker.replaceChildren(
+      ...names.map((n) => new Option(n === current?.database ? `${n} (default)` : n, n, false, n === selected))
+    )
+    dbPicker.disabled = session.readOnly
+  }
+
   async function bindConnection(doc: string): Promise<void> {
     const wanted = readConnectionName(doc)
     const next = wanted ? profiles.find((p) => p.name.toLowerCase() === wanted.toLowerCase()) ?? null : null
-    if (next?.id === current?.id && (next !== null || wanted === null)) return
+    const db = readDatabaseName(doc)
+    if (next?.id === current?.id && (next !== null || wanted === null)) {
+      // Same connection: only the database line may have changed.
+      if (db !== boundDb) {
+        boundDb = db
+        tx = 'idle'
+        updateTx()
+        renderDatabases()
+        await loadSchema()
+      }
+      return
+    }
+    boundDb = db
     current = next
+    void loadDatabases()
     tx = 'idle'
     // Production connections start with auto-commit off, so changes need an explicit Commit.
     if (autocommitBox) autocommitBox.checked = !next?.production
@@ -312,6 +374,15 @@ async function main(): Promise<void> {
       return
     }
     view.dispatch({ changes: headerChange(view.state.doc.toString(), chosen.name) })
+    view.focus()
+  })
+
+  dbPicker?.addEventListener('change', () => {
+    if (!current || session.readOnly) return
+    const chosen = dbPicker.value
+    // The connection's own database needs no line; any other is written as `-- database: <name>`.
+    const change = databaseChange(view.state.doc.toString(), chosen === current.database ? null : chosen)
+    if (change.from !== change.to || change.insert) view.dispatch({ changes: change })
     view.focus()
   })
 

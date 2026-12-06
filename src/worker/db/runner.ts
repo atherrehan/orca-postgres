@@ -77,6 +77,7 @@ function commandOf(statement: string): string {
 
 export class QuerySession {
   readonly profileId: string
+  readonly database: string
   readonly #sql: Sql
   readonly #notices: string[] = []
   readonly #types = new Map<number, string>()
@@ -89,6 +90,7 @@ export class QuerySession {
 
   constructor(driver: Driver, profile: ConnectionProfile, password: PasswordSource, statementTimeoutMs: number, budget = new MemoryBudget(MAX_RESULT_CHARS)) {
     this.profileId = profile.id
+    this.database = profile.database
     this.#budget = budget
     const options = connectionOptions(profile, password, 1)
     if (statementTimeoutMs > 0) options.connection.statement_timeout = String(statementTimeoutMs)

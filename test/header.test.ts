@@ -1,5 +1,24 @@
 import { assert, test } from 'orca/testing'
-import { headerChange, readConnectionName, writeConnectionName } from '../src/editor/header.ts'
+import { databaseChange, headerChange, readConnectionName, readDatabaseName, writeConnectionName } from '../src/editor/header.ts'
+
+const apply = (doc: string, c: { from: number; to: number; insert: string }) => doc.slice(0, c.from) + c.insert + doc.slice(c.to)
+
+test('the database line is read from the header block only', () => {
+  assert.equal(readDatabaseName('-- connection: dev\n-- database: sales\nselect 1;'), 'sales')
+  assert.equal(readDatabaseName('-- connection: dev\nselect 1;\n-- database: nope'), null, 'not after the header')
+  assert.equal(readDatabaseName('-- connection: dev\n-- database: \nselect 1'), null)
+})
+
+test('databaseChange inserts, replaces and removes the database line', () => {
+  const base = '-- connection: dev\nselect 1;'
+  const withDb = apply(base, databaseChange(base, 'sales'))
+  assert.equal(withDb, '-- connection: dev\n-- database: sales\nselect 1;')
+  const replaced = apply(withDb, databaseChange(withDb, 'hr'))
+  assert.equal(replaced, '-- connection: dev\n-- database: hr\nselect 1;')
+  assert.equal(apply(replaced, databaseChange(replaced, null)), base)
+  const evil = apply(base, databaseChange(base, 'x\ndrop table t'))
+  assert.equal(evil.split('\n').length, 3, 'a name can never add a line')
+})
 
 test('headerChange edits only the first-line header, or inserts one', () => {
   assert.deepEqual(headerChange('-- connection: old\nselect 1;', 'new'), { from: 0, to: 18, insert: '-- connection: new' })
