@@ -16,7 +16,7 @@ import { databaseChange, headerChange, readConnectionName, readDatabaseName } fr
 import { defaultSchemaOf, describeSchema, toNamespace } from './completion.ts'
 import { Results } from './results.ts'
 import { confirmDangers } from './confirm.ts'
-import { dangers, writesIn } from '../shared/danger.ts'
+import { needsConfirm, writesIn } from '../shared/danger.ts'
 
 const $ = (id: string): HTMLElement | null => document.getElementById(id)
 const picker = $('connection') as HTMLSelectElement | null
@@ -54,6 +54,15 @@ async function request<T>(promise: Promise<Result<T>>): Promise<Result<T>> {
     return await promise
   } catch {
     return { ok: false, error: { code: 'internal', message: 'The plugin worker did not answer. Try again.' } }
+  }
+}
+
+/** The "Confirm destructive statements" setting; on unless the person turned it off. */
+async function confirmDestructive(): Promise<boolean> {
+  try {
+    return ((await orca.settings.get()) as Record<string, unknown>).confirmDestructive !== false
+  } catch {
+    return true
   }
 }
 
@@ -130,12 +139,12 @@ async function main(): Promise<void> {
       text = state.doc.toString()
       base = 0
     }
-    // Production: confirm dangerous statements first. The worker checks again and refuses unconfirmed ones.
+    // Confirm dangerous statements first. The worker checks again and refuses unconfirmed ones.
     const target = current
-    const found = target.production ? dangers(text) : []
-    if (found.length && !(await confirmDangers(target.name, found))) {
+    const found = needsConfirm(text, target.production, await confirmDestructive())
+    if (found.length && !(await confirmDangers(target.name, found, target.production))) {
       results.reset()
-      results.message('Not run: cancelled at the production confirmation.', 'muted')
+      results.message('Not run: cancelled at the confirmation.', 'muted')
       results.finish()
       view.focus()
       return true

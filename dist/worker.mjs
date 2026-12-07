@@ -19314,7 +19314,7 @@ var ERROR_MESSAGES = {
   server_error: "The server returned an error.",
   cancelled: "Cancelled.",
   busy: "A query is already running in this tab. Stop it first.",
-  confirm_required: "This production script has statements that need confirming first.",
+  confirm_required: "This script has statements that need confirming first.",
   read_only_violation: "This connection is read-only, so statements that turn read-only mode off are refused.",
   too_many_sessions: "Too many Query Tool tabs are connected. Close some first.",
   no_session: "This tab has no open session. Run a query first.",
@@ -20348,6 +20348,15 @@ function dangers(script) {
   }
   return out;
 }
+var DESTRUCTIVE = /^(?:EXPLAIN ANALYZE runs it: |PREPARE of )?(?:DELETE without WHERE|UPDATE without WHERE|TRUNCATE|DROP)\b/;
+function isDestructive(danger) {
+  return DESTRUCTIVE.test(danger.reason);
+}
+function needsConfirm(script, production, confirmDestructive) {
+  const found = dangers(script);
+  if (production) return found;
+  return confirmDestructive ? found.filter(isDestructive) : [];
+}
 function readOnlyBypass(script) {
   for (const [statementIndex, statement2] of splitStatements(script).entries()) {
     const text5 = stripComments(statement2.text).toLowerCase();
@@ -21212,18 +21221,18 @@ LIMIT 100;
       const settings = orca.grantedCapabilities.includes("settings:own") ? await orca.settings.get() : {};
       const rowLimit = Math.max(1, numberSetting(settings, "rowLimit", 1e3, 1e6));
       const timeoutSec = profile.production ? numberSetting(settings, "productionStatementTimeoutSec", 60, 86400) : numberSetting(settings, "statementTimeoutSec", 0, 86400);
-      if (profile.production && input?.confirm !== true) {
-        const found = dangers(script);
-        if (found.length) {
-          throw new StudioError("confirm_required", {
-            detail: found.map((d2) => `statement ${d2.statementIndex + 1}: ${d2.reason}`).join("; ")
-          });
-        }
-      }
       if (profile.readOnly) {
         const bypass = readOnlyBypass(script);
         if (bypass) {
           throw new StudioError("read_only_violation", { detail: `statement ${bypass.statementIndex + 1}: ${bypass.snippet}` });
+        }
+      }
+      if (input?.confirm !== true) {
+        const found = needsConfirm(script, profile.production, settings.confirmDestructive !== false);
+        if (found.length) {
+          throw new StudioError("confirm_required", {
+            detail: found.map((d2) => `statement ${d2.statementIndex + 1}: ${d2.reason}`).join("; ")
+          });
         }
       }
       let session = sessions.get(tabId);

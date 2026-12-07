@@ -24141,7 +24141,7 @@ function placeholder(text) {
 }
 
 // src/editor/confirm.ts
-function confirmDangers(connection, found) {
+function confirmDangers(connection, found, production) {
   return new Promise((resolve) => {
     const overlay = document.createElement("div");
     overlay.className = "overlay";
@@ -24150,9 +24150,9 @@ function confirmDangers(connection, found) {
     dialog.setAttribute("role", "alertdialog");
     dialog.setAttribute("aria-modal", "true");
     const title = document.createElement("h2");
-    title.textContent = `Run on production connection “${connection}”?`;
+    title.textContent = production ? `Run on production connection “${connection}”?` : "Are you sure?";
     const intro = document.createElement("p");
-    intro.textContent = `${found.length} statement${found.length === 1 ? "" : "s"} need${found.length === 1 ? "s" : ""} a second look:`;
+    intro.textContent = production ? `${found.length} statement${found.length === 1 ? "" : "s"} need${found.length === 1 ? "s" : ""} a second look:` : `You are about to run ${found.length === 1 ? "a statement" : `${found.length} statements`} on “${connection}” that cannot be undone once committed:`;
     const list = document.createElement("ol");
     list.className = "danger-list";
     for (const d of found) {
@@ -24323,6 +24323,15 @@ function dangers(script) {
   }
   return out;
 }
+var DESTRUCTIVE = /^(?:EXPLAIN ANALYZE runs it: |PREPARE of )?(?:DELETE without WHERE|UPDATE without WHERE|TRUNCATE|DROP)\b/;
+function isDestructive(danger) {
+  return DESTRUCTIVE.test(danger.reason);
+}
+function needsConfirm(script, production, confirmDestructive2) {
+  const found = dangers(script);
+  if (production) return found;
+  return confirmDestructive2 ? found.filter(isDestructive) : [];
+}
 function writesIn(script) {
   const readish = /* @__PURE__ */ new Set(["select", "with", "values", "table", "show", "explain", "set", "reset", "begin", "start", "commit", "rollback", "end", "abort", "savepoint", "release", "discard", "listen", "unlisten", "fetch", "declare", "close", "move", "prepare", "deallocate"]);
   return splitStatements(script).filter((s) => {
@@ -24363,6 +24372,13 @@ async function request(promise) {
     return await promise;
   } catch {
     return { ok: false, error: { code: "internal", message: "The plugin worker did not answer. Try again." } };
+  }
+}
+async function confirmDestructive() {
+  try {
+    return (await orca.settings.get()).confirmDestructive !== false;
+  } catch {
+    return true;
   }
 }
 var language2 = new Compartment();
@@ -24430,10 +24446,10 @@ async function main() {
       base3 = 0;
     }
     const target = current;
-    const found = target.production ? dangers(text) : [];
-    if (found.length && !await confirmDangers(target.name, found)) {
+    const found = needsConfirm(text, target.production, await confirmDestructive());
+    if (found.length && !await confirmDangers(target.name, found, target.production)) {
       results.reset();
-      results.message("Not run: cancelled at the production confirmation.", "muted");
+      results.message("Not run: cancelled at the confirmation.", "muted");
       results.finish();
       view.focus();
       return true;

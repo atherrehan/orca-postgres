@@ -19,7 +19,7 @@ import { MemoryBudget, QuerySession } from './db/runner.ts'
 import { KeyStore, type SecretsPort } from './keystore.ts'
 import { ProfileStore, validateDraft } from './profiles.ts'
 import { splitStatements } from '../shared/splitter.ts'
-import { dangers, readOnlyBypass } from '../shared/danger.ts'
+import { needsConfirm, readOnlyBypass } from '../shared/danger.ts'
 import { qualified, selectTop } from '../shared/sql.ts'
 import { createQueryFile, queryFileText } from './files.ts'
 
@@ -433,22 +433,23 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
         ? numberSetting(settings, 'productionStatementTimeoutSec', 60, 86_400)
         : numberSetting(settings, 'statementTimeoutSec', 0, 86_400)
 
-      // Production safety rail, enforced here and not only in the editor: dangerous statements need an
-      // explicit confirmation, checked before any connection is opened.
-      if (profile.production && input?.confirm !== true) {
-        const found = dangers(script)
-        if (found.length) {
-          throw new StudioError('confirm_required', {
-            detail: found.map((d) => `statement ${d.statementIndex + 1}: ${d.reason}`).join('; ')
-          })
-        }
-      }
-
       // Read-only guard: the session starts read-only, but SQL could switch it back. Refuse that.
       if (profile.readOnly) {
         const bypass = readOnlyBypass(script)
         if (bypass) {
           throw new StudioError('read_only_violation', { detail: `statement ${bypass.statementIndex + 1}: ${bypass.snippet}` })
+        }
+      }
+
+      // Safety rail, enforced here and not only in the editor: on production every dangerous statement,
+      // elsewhere statements that wipe rows or objects, need an explicit confirmation, checked before
+      // any connection is opened.
+      if (input?.confirm !== true) {
+        const found = needsConfirm(script, profile.production, settings.confirmDestructive !== false)
+        if (found.length) {
+          throw new StudioError('confirm_required', {
+            detail: found.map((d) => `statement ${d.statementIndex + 1}: ${d.reason}`).join('; ')
+          })
         }
       }
 

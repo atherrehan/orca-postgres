@@ -148,6 +148,23 @@ export function dangers(script: string): Danger[] {
   return out
 }
 
+/** Statements that change or remove every row, or remove an object: confirmed on every connection. */
+const DESTRUCTIVE = /^(?:EXPLAIN ANALYZE runs it: |PREPARE of )?(?:DELETE without WHERE|UPDATE without WHERE|TRUNCATE|DROP)\b/
+
+export function isDestructive(danger: Danger): boolean {
+  return DESTRUCTIVE.test(danger.reason)
+}
+
+/**
+ * What must be confirmed before a script runs: on production every dangerous statement; elsewhere
+ * (unless the person turned it off) DELETE/UPDATE without WHERE, TRUNCATE and DROP.
+ */
+export function needsConfirm(script: string, production: boolean, confirmDestructive: boolean): Danger[] {
+  const found = dangers(script)
+  if (production) return found
+  return confirmDestructive ? found.filter(isDestructive) : []
+}
+
 /**
  * The first statement that would switch a read-only session to read-write, or null. Checked on the
  * text with comments removed but strings kept, so set_config('…read_only', …) is caught too.

@@ -35,6 +35,7 @@
     "settings": [
       { "key": "rowLimit", "title": "Row limit", "description": "Rows fetched per query before you ask for more.", "type": "integer", "default": 1000, "minimum": 1, "maximum": 1000000 },
       { "key": "statementTimeoutSec", "title": "Statement timeout (seconds)", "description": "0 means no timeout. Production connections use their own timeout.", "type": "integer", "default": 0, "minimum": 0, "maximum": 86400 },
+      { "key": "confirmDestructive", "title": "Confirm destructive statements", "description": "Ask before DELETE or UPDATE without WHERE, TRUNCATE and DROP on every connection. Production connections always ask, for more kinds of statements.", "type": "boolean", "default": true },
       { "key": "productionStatementTimeoutSec", "title": "Production statement timeout (seconds)", "type": "integer", "default": 60, "minimum": 0, "maximum": 86400 },
       { "key": "entraClientId", "title": "Entra ID app (client) ID", "description": "Your own app registration for browser sign-in. Not needed for the Azure CLI method.", "type": "string", "default": "", "maxLength": 64 },
       { "key": "entraTenant", "title": "Entra ID tenant", "description": "Tenant ID (GUID) or 'organizations'.", "type": "string", "default": "organizations", "maxLength": 64 }

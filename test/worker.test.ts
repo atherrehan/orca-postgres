@@ -314,3 +314,46 @@ test('pg.editor.open refuses remote workspaces, missing permissions and bad inpu
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('every connection: DELETE/UPDATE without WHERE need confirming, unless the setting is off', async () => {
+  let driverCalls = 0
+  const mountWith = async (settings: Record<string, boolean>) => {
+    const host = mockHost({ settings, results: { 'secrets.protection': { status: 'os-keyring' } } })
+    return mountWorker(
+      {
+        default: (orca: OrcaWorkerApi) =>
+          createRuntime(orca, {
+            driver: (() => {
+              driverCalls++
+              throw new Error('stop here')
+            }) as never
+          })
+      },
+      { host }
+    )
+  }
+  const run = async (worker: Awaited<ReturnType<typeof mountWith>>, sql: string) => {
+    const saved = await worker.request('pg.profiles.save', { profile: { ...GOOD, name: `p${sql.length}` } as never, password: PASSWORD })
+    if (!saved.ok) throw new Error('save failed')
+    const result: { ok: boolean; error?: { code: string; detail?: string } } = await worker.request('pg.query.run', {
+      tabId: '00000000-0000-4000-8000-0000000000cc',
+      profileId: saved.data.id,
+      sql,
+      baseOffset: 0,
+      autocommit: true
+    })
+    return result
+  }
+  const on = await mountWith({})
+  const refused = await run(on, 'delete from orders')
+  assert.equal(refused.error?.code, 'confirm_required')
+  assert.match(refused.error?.detail ?? '', /DELETE without WHERE/)
+  assert.equal(driverCalls, 0, 'refused before connecting')
+  await on.deactivate()
+
+  const off = await mountWith({ confirmDestructive: false })
+  const passed = await run(off, 'update t set x = 1')
+  assert.notEqual(passed.error?.code, 'confirm_required')
+  assert.equal(driverCalls, 1, 'with the setting off it goes on to connect')
+  await off.deactivate()
+})

@@ -1,8 +1,8 @@
-// The production confirmation: lists each dangerous statement and why, before anything runs.
+// The confirmation before a risky run: lists each dangerous statement and why, before anything runs.
 // Cancel is focused and Escape cancels, so Enter can never confirm by accident.
 import type { Danger } from '../shared/danger.ts'
 
-export function confirmDangers(connection: string, found: Danger[]): Promise<boolean> {
+export function confirmDangers(connection: string, found: Danger[], production: boolean): Promise<boolean> {
   return new Promise((resolve) => {
     const overlay = document.createElement('div')
     overlay.className = 'overlay'
@@ -12,9 +12,11 @@ export function confirmDangers(connection: string, found: Danger[]): Promise<boo
     dialog.setAttribute('aria-modal', 'true')
 
     const title = document.createElement('h2')
-    title.textContent = `Run on production connection “${connection}”?`
+    title.textContent = production ? `Run on production connection “${connection}”?` : 'Are you sure?'
     const intro = document.createElement('p')
-    intro.textContent = `${found.length} statement${found.length === 1 ? '' : 's'} need${found.length === 1 ? 's' : ''} a second look:`
+    intro.textContent = production
+      ? `${found.length} statement${found.length === 1 ? '' : 's'} need${found.length === 1 ? 's' : ''} a second look:`
+      : `You are about to run ${found.length === 1 ? 'a statement' : `${found.length} statements`} on “${connection}” that cannot be undone once committed:`
     const list = document.createElement('ol')
     list.className = 'danger-list'
     for (const d of found) {

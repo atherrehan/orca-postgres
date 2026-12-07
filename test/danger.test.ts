@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { classify, dangers, mayReturnRows, readOnlyBypass, writesIn } from '../src/shared/danger.ts'
+import { classify, dangers, mayReturnRows, needsConfirm, readOnlyBypass, writesIn } from '../src/shared/danger.ts'
 
 test('review #2: bypasses of the production check are caught', () => {
   assert.equal(classify('with d as (delete from orders) select 1'), 'Data-modifying statement inside WITH or a subquery')
@@ -136,4 +136,18 @@ test('maskLiterals keeps offsets', () => {
   const sql = `select 'a''b', "q", $$x$$ -- c`
   assert.equal(maskLiterals(sql).length, sql.length)
   assert.ok(!/[abqxc]/.test(maskLiterals(sql).slice(7)))
+})
+
+test('needsConfirm: wiping statements everywhere, every dangerous one on production', () => {
+  const reasons = (script: string, production = false, on = true) => needsConfirm(script, production, on).map((d) => d.reason)
+  assert.deepEqual(reasons('delete from orders'), ['DELETE without WHERE (deletes every row)'])
+  assert.deepEqual(reasons('UPDATE t SET x = 1'), ['UPDATE without WHERE (changes every row)'])
+  assert.deepEqual(reasons('truncate t; drop table u'), ['TRUNCATE (deletes every row)', 'DROP TABLE'])
+  assert.deepEqual(reasons('explain analyze delete from orders'), ['EXPLAIN ANALYZE runs it: DELETE without WHERE (deletes every row)'])
+  assert.deepEqual(reasons("delete from orders where id = 1; update t set x = 1 where y = 'where'"), [])
+  assert.deepEqual(reasons("update t set note = 'no where here'"), ['UPDATE without WHERE (changes every row)'])
+  assert.deepEqual(reasons('alter table t add c int; grant select on t to r'), [], 'only production asks for these')
+  assert.deepEqual(reasons('alter table t add c int', true), ['ALTER TABLE'])
+  assert.deepEqual(reasons('delete from orders', false, false), [], 'the setting turns it off')
+  assert.deepEqual(reasons('delete from orders', true, false), ['DELETE without WHERE (deletes every row)'], 'never off on production')
 })
