@@ -24,7 +24,14 @@ and other Entra-protected servers).
 
 ## Getting started
 
-1. Install PostgreSQL Studio from Orca's plugin catalog and approve its permissions.
+1. Install PostgreSQL Studio from Orca's plugin catalog, or from a terminal:
+
+   ```bash
+   orca plugin install atherrehan/orca-postgres@v0.1.0
+   ```
+
+   Orca lists the access the plugin asks for; approve it to enable the plugin. Needs Orca 1.4.276 or
+   later.
 2. Open the **PostgreSQL** panel (database icon) → **Connections** → **Add connection**.
 3. Fill in host, port, database and user, pick a sign-in method, then **Test** and **Save**.
 4. Switch to **Browser**, expand your server, and press **View Data** on a table, or **Query Tool**
@@ -111,6 +118,19 @@ npm run dev            # orca plugin dev watch .
 
 Live tests run only when you create `test/live.local.json` (git-ignored) pointing at a **test**
 database. Never point them at a database with data you care about.
+
+## Changelog
+
+### 0.1.0 (2026-12-07)
+
+- Connections with username/password (OS keyring or ask each time) and Microsoft Entra ID (Azure
+  CLI or browser sign-in), verified TLS by default, production and read-only markers.
+- Object browser: databases, schemas, tables, views, materialized views, foreign tables, functions,
+  sequences, columns, indexes and constraints, with **View Data** and **Query Tool** buttons.
+- Query Tool for `.pgsql` files: connection and database pickers, autocomplete, streamed results
+  grid, messages, cancel, auto-commit and transactions.
+- Confirmation before `DELETE`/`UPDATE` without `WHERE`, `TRUNCATE` and `DROP`; wider confirmations,
+  timeouts and auto-commit off on production connections.
 
 ## License
 
