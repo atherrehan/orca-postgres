@@ -17,7 +17,8 @@
     "validate": "orca plugin validate .",
     "audit:static": "node scripts/audit.mjs",
     "dev": "orca plugin dev watch .",
-    "check": "npm run audit:static && npm run typecheck && npm run verify-build && npm run test && npm run validate"
+    "check": "npm run audit:static && npm run typecheck && npm run verify-build && node scripts/notices.mjs --check && npm run test && npm run validate",
+    "notices": "node scripts/notices.mjs"
   },
   "dependencies": {
     "@azure/msal-node": "7.2.4",

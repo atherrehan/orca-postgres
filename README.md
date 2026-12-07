@@ -1,6 +1,118 @@
 # PostgreSQL Studio
 
-> A pgAdmin-style PostgreSQL client for the [Orca IDE](https://orca.dev), secure by default,
-> with username/password and Microsoft Entra ID sign-in.
+![PostgreSQL Studio](assets/cover.png)
 
-🚧 Work in progress.
+**A pgAdmin-style PostgreSQL client inside the [Orca IDE](https://orca.dev).** Browse your
+databases, open a Query Tool on any table in one click, and run SQL next to the code that uses it.
+Sign in with a username and password or with **Microsoft Entra ID** (Azure Database for PostgreSQL
+and other Entra-protected servers).
+
+> **Unofficial.** PostgreSQL Studio is a community plugin. It is not affiliated with or endorsed by
+> the PostgreSQL Global Development Group, pgAdmin or Microsoft.
+
+## Features
+
+| | |
+|---|---|
+| **Object browser** | Servers → databases → schemas → tables, views, materialized views, foreign tables, functions and sequences → columns, indexes and constraints. Loaded as you expand. **View Data** and **Query Tool** buttons on servers, databases, schemas and tables. |
+| **Query Tool** | A `.pgsql` editor with PostgreSQL syntax highlighting and table/column autocomplete. Connection and database pickers in the toolbar. Run the selection, the whole script (F5 / Ctrl+Enter) or the statement at the cursor (Alt+F5). |
+| **Results** | A fast grid for large results (rows are streamed and paged), several result sets per script, a Messages tab with notices, timings and row counts, and errors that point at the line and column. Copy cells, with or without headers. |
+| **Transactions** | Auto-commit on or off, **Commit** / **Rollback** buttons, and the transaction state always visible. **Stop** cancels a running statement on the server. |
+| **Safety** | Asks **"Are you sure?"** before `DELETE` or `UPDATE` without `WHERE`, `TRUNCATE` or `DROP`. Connections marked *production* ask before every risky statement, start with auto-commit off and use their own statement timeout. Connections marked *read-only* open read-only sessions. |
+| **Sign-in** | Username and password (remembered in your OS keyring, or asked each time). Microsoft Entra ID through the **Azure CLI** (`az login`) or **browser sign-in** with MFA. |
+| **Secure transport** | TLS with full certificate and host-name checks by default; your own CA certificate is supported. |
+
+## Getting started
+
+1. Install PostgreSQL Studio from Orca's plugin catalog and approve its permissions.
+2. Open the **PostgreSQL** panel (database icon) → **Connections** → **Add connection**.
+3. Fill in host, port, database and user, pick a sign-in method, then **Test** and **Save**.
+4. Switch to **Browser**, expand your server, and press **View Data** on a table, or **Query Tool**
+   anywhere. You can also create a file with **New file → PostgreSQL Query Editor**.
+
+Query files start with two comment lines naming the connection and database:
+
+```sql
+-- connection: Local dev
+-- database: shop
+
+select * from orders limit 100;
+```
+
+Only **names** are stored in a query file, never a host, user or password, so query files are safe
+to share. The pickers in the toolbar keep these lines up to date.
+
+### Microsoft Entra ID
+
+- **Azure CLI**: run `az login` once. PostgreSQL Studio asks the CLI for a short-lived database
+  token each time it connects. Nothing to configure.
+- **Browser sign-in (MFA)**: register an app in Microsoft Entra ID:
+  1. **App registrations → New registration**, any name, *Accounts in this organizational directory*.
+  2. **Authentication → Add a platform → Mobile and desktop applications**, redirect URI
+     `http://localhost`.
+  3. **API permissions → Add → APIs my organization uses → Azure OSSRDBMS Database →
+     user_impersonation**.
+  4. Put the **Application (client) ID**, and your tenant ID, in **Settings → PostgreSQL Studio**.
+
+  Then press **Sign in** on the connection. Your browser opens Microsoft's sign-in page.
+
+The database user must be the Entra user or group configured as an Entra admin or role on the server.
+
+## Settings
+
+| Setting | Default | |
+|---|---|---|
+| Row limit | 1000 | Rows fetched per query before you ask for more. |
+| Statement timeout | 0 (none) | For normal connections, in seconds. |
+| Production statement timeout | 60 | For connections marked *production*. |
+| Confirm destructive statements | on | Ask before `DELETE`/`UPDATE` without `WHERE`, `TRUNCATE` and `DROP`. Production connections always ask. |
+| Entra ID app (client) ID | — | Only for browser sign-in. |
+| Entra ID tenant | `organizations` | A tenant ID (GUID) or `organizations`. |
+
+## Security model
+
+- **Secrets stay in the worker and your OS keyring.** Passwords and Microsoft tokens are only ever
+  handled by the plugin's background worker. The panel and the editor never see them. A password is
+  stored only if you ask, and only when Orca can use your OS keyring. The plugin refuses otherwise.
+- **A saved password only goes where it was saved for.** If you change a connection's host, port or
+  user, the saved password is not sent until you type it again.
+- **Verified TLS by default.** `verify-full` checks the certificate and the host name. Modes that
+  skip checks (`require`, `prefer`, `allow`) are not offered. Entra connections cannot turn TLS off.
+- **No telemetry.** The plugin connects only to the PostgreSQL servers you configure and, for
+  Entra ID, to Microsoft's sign-in service or your local Azure CLI.
+- **Guards against accidents.** The worker enforces the confirmations and the read-only mode before
+  it opens a connection, so the editor cannot skip them.
+
+Read [SECURITY.md](SECURITY.md) for the full threat model, the limits of the guards, and how to check
+these claims yourself.
+
+### Permissions
+
+| Orca asks for | Used for |
+|---|---|
+| Store secrets in the plugin's encrypted file | Remembered passwords and the Microsoft sign-in cache. |
+| Store data in the plugin's storage | Your saved connections (no secrets). |
+| Read and change the plugin's settings | The settings above. |
+| Read your workspaces | Finding the focused workspace's folder for **View Data** / **Query Tool**. |
+| Open files in Orca (and Orca's other workspace actions) | Opening the new query tab. The plugin uses no other workspace action. |
+
+**View Data** and **Query Tool** create a query file in a hidden `.pgstudio/` folder of the
+focused workspace. That folder has its own `.gitignore`, so the files are never committed. Delete
+the folder whenever you like.
+
+## Development
+
+```bash
+npm ci --ignore-scripts
+npm run build          # bundles src/ into dist/ (committed: Orca runs dist/ as is)
+npm run check          # audit, typecheck, dist check, notices, tests, orca plugin validate
+npm run dev            # orca plugin dev watch .
+```
+
+Live tests run only when you create `test/live.local.json` (git-ignored) pointing at a **test**
+database. Never point them at a database with data you care about.
+
+## License
+
+[MIT](LICENSE). Bundled third-party packages and their licenses are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

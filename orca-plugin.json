@@ -12,6 +12,11 @@
   "repository": "https://github.com/atherrehan/orca-postgres",
   "homepage": "https://github.com/atherrehan/orca-postgres",
   "license": "MIT",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "PostgreSQL Studio: an object browser, a Query Tool with results grid, and a confirmation before a DELETE without WHERE runs"
+  },
   "engines": {
     "orca": ">=1.4.276"
   },

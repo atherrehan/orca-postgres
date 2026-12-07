@@ -29,6 +29,8 @@ jobs:
         run: node scripts/verify-build.mjs
       - name: Static security audit
         run: node scripts/audit.mjs
+      - name: Third-party notices match the bundles
+        run: node scripts/notices.mjs --check
 
   secrets:
     name: Secret scan (gitleaks)
