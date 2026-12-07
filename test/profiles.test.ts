@@ -101,3 +101,9 @@ test('store: a corrupted stored profile is skipped, never used', async () => {
   storage.data.set('profiles', [{ ...GOOD, id: '00000000-0000-0000-0000-000000000001' }, { ...GOOD, id: '00000000-0000-0000-0000-000000000002', host: 'evil/host' }])
   assert.equal((await new ProfileStore(storage).list()).length, 1)
 })
+
+test('review #3: a profile name cannot contain a line or paragraph separator', () => {
+  for (const name of ['a\u2028b', 'a\u2029b']) {
+    assert.throws(() => validateDraft({ ...GOOD, name }), (e: unknown) => e instanceof StudioError && e.field === 'name')
+  }
+})

@@ -45,3 +45,9 @@ test('a name can never inject a second line', () => {
   assert.equal(doc.split('\n').length, 2)
   assert.equal(readConnectionName(doc), 'a  drop table x;')
 })
+
+test('review #3: a line separator inside a name cannot fake a database line', () => {
+  const doc = '-- connection: P\u2028-- database: other\n-- database: real\nselect 1'
+  assert.equal(readDatabaseName(doc), 'real')
+  assert.ok(!databaseChange('-- connection: a\n', 'x\u2028-- database: y').insert.includes('\u2028'))
+})

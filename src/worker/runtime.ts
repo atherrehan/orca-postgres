@@ -457,6 +457,11 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
       // session (and leak one).
       let session = sessions.get(tabId)
       if (session && (session.profileId !== profile.id || session.database !== profile.database)) {
+        // Never drop running work or an open transaction silently by switching connection or database.
+        if (session.running) throw new StudioError('busy')
+        if (session.tx !== 'idle') {
+          throw new StudioError('busy', { detail: 'Commit or roll back the open transaction before switching connection or database.' })
+        }
         const old = session
         sessions.delete(tabId)
         void old.close()

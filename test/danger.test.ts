@@ -2,8 +2,8 @@ import { assert, test } from 'orca/testing'
 import { classify, dangers, mayReturnRows, needsConfirm, readOnlyBypass, writesIn } from '../src/shared/danger.ts'
 
 test('review #2: bypasses of the production check are caught', () => {
-  assert.equal(classify('with d as (delete from orders) select 1'), 'Data-modifying statement inside WITH or a subquery')
-  assert.equal(classify('with d as (update t set x = 1 returning *) select * from d'), 'Data-modifying statement inside WITH or a subquery')
+  assert.equal(classify('with d as (delete from orders) select 1'), 'DELETE or UPDATE without WHERE inside WITH or a subquery')
+  assert.equal(classify('with d as (update t set x = 1 returning *) select * from d'), 'DELETE or UPDATE without WHERE inside WITH or a subquery')
   assert.equal(classify('explain analyze delete from orders'), 'EXPLAIN ANALYZE runs it: DELETE without WHERE (deletes every row)')
   assert.equal(classify('EXPLAIN (ANALYZE, BUFFERS) truncate t'), 'EXPLAIN ANALYZE runs it: TRUNCATE (deletes every row)')
   assert.equal(classify('explain delete from orders'), null, 'plain EXPLAIN does not run the statement')
@@ -42,8 +42,8 @@ test('review #1: statements that switch a read-only session back to read-write a
 })
 
 test('re-check #2: nested data changes are flagged whatever the main statement is', () => {
-  assert.equal(classify('with d as (delete from a) update b set x = 1 where id = 1'), 'Data-modifying statement inside WITH or a subquery')
-  assert.equal(classify('with d as (delete from a returning id) insert into log select id from d'), 'Data-modifying statement inside WITH or a subquery')
+  assert.equal(classify('with d as (delete from a) update b set x = 1 where id = 1'), 'DELETE or UPDATE without WHERE inside WITH or a subquery')
+  assert.equal(classify('with d as (delete from a returning id) insert into log select id from d'), 'DELETE or UPDATE without WHERE inside WITH or a subquery')
   assert.equal(classify('delete from t where id in (select id from u)'), null, 'a plain subquery is fine')
 })
 
@@ -150,4 +150,16 @@ test('needsConfirm: wiping statements everywhere, every dangerous one on product
   assert.deepEqual(reasons('alter table t add c int', true), ['ALTER TABLE'])
   assert.deepEqual(reasons('delete from orders', false, false), [], 'the setting turns it off')
   assert.deepEqual(reasons('delete from orders', true, false), ['DELETE without WHERE (deletes every row)'], 'never off on production')
+})
+
+test('review #3: wiping statements in WITH, and a RETURNING alias named "where"', () => {
+  const reasons = (script: string) => needsConfirm(script, false, true).map((d) => d.reason)
+  assert.deepEqual(reasons('with d as (delete from t) select 1'), ['DELETE or UPDATE without WHERE inside WITH or a subquery'])
+  assert.deepEqual(reasons('with u as (update t set x = 1 returning *) select * from u'), ['DELETE or UPDATE without WHERE inside WITH or a subquery'])
+  assert.deepEqual(reasons('with d as (delete from t where id = 1 returning *) select * from d'), [], 'a WHERE of its own is fine')
+  assert.equal(classify('with d as (delete from t where id = 1) select 1'), 'Data-modifying statement inside WITH or a subquery', 'still asked on production')
+  assert.deepEqual(reasons('with d as (delete from t where id in (select id from u)) select 1'), [])
+  assert.deepEqual(reasons('delete from t returning id as where'), ['DELETE without WHERE (deletes every row)'])
+  assert.deepEqual(reasons('update t set x = 1 returning x as where'), ['UPDATE without WHERE (changes every row)'])
+  assert.deepEqual(reasons('delete from t where id = 1 returning id as where'), [])
 })

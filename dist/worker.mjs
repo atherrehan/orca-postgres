@@ -20269,13 +20269,31 @@ function explained(statement2) {
 }
 function classify(statement2) {
   const masked = maskLiterals(statement2);
-  const nested = words(masked).some(
+  const all = words(masked);
+  const nested = all.some(
     (w) => w.depth > 0 && (w.word === "delete" || w.word === "update" || w.word === "merge" || w.word === "truncate")
   );
   if (/\b(standard_conforming_strings|backslash_quote)\b/i.test(stripComments(statement2))) {
     return "Changes how strings are read (standard_conforming_strings / backslash_quote)";
   }
-  return classifyMain(statement2, masked) ?? (nested ? "Data-modifying statement inside WITH or a subquery" : null);
+  return classifyMain(statement2, masked) ?? (nestedWipe(all) ? "DELETE or UPDATE without WHERE inside WITH or a subquery" : nested ? "Data-modifying statement inside WITH or a subquery" : null);
+}
+function beforeReturning(rest) {
+  const at = rest.indexOf("returning");
+  return at === -1 ? rest : rest.slice(0, at);
+}
+function nestedWipe(all) {
+  return all.some((w, i) => {
+    if (w.depth === 0) return false;
+    if (w.word === "truncate") return true;
+    if (w.word !== "delete" && w.word !== "update") return false;
+    const own3 = [];
+    for (const next of all.slice(i + 1)) {
+      if (next.depth < w.depth) break;
+      if (next.depth === w.depth) own3.push(next.word);
+    }
+    return !beforeReturning(own3).includes("where");
+  });
 }
 function classifyMain(statement2, masked) {
   const top = topLevel(masked);
@@ -20289,9 +20307,9 @@ function classifyMain(statement2, masked) {
     case "alter":
       return `ALTER ${rest[0]?.toUpperCase() ?? ""}`.trim();
     case "delete":
-      return rest.includes("where") ? null : "DELETE without WHERE (deletes every row)";
+      return beforeReturning(rest).includes("where") ? null : "DELETE without WHERE (deletes every row)";
     case "update":
-      return rest.includes("where") ? null : "UPDATE without WHERE (changes every row)";
+      return beforeReturning(rest).includes("where") ? null : "UPDATE without WHERE (changes every row)";
     case "merge":
       return "MERGE (can change or delete rows)";
     case "grant":
@@ -20348,7 +20366,7 @@ function dangers(script) {
   }
   return out;
 }
-var DESTRUCTIVE = /^(?:EXPLAIN ANALYZE runs it: |PREPARE of )?(?:DELETE without WHERE|UPDATE without WHERE|TRUNCATE|DROP)\b/;
+var DESTRUCTIVE = /^(?:EXPLAIN ANALYZE runs it: |PREPARE of )?(?:DELETE without WHERE|UPDATE without WHERE|TRUNCATE|DROP|DELETE or UPDATE without WHERE inside)\b/;
 function isDestructive(danger) {
   return DESTRUCTIVE.test(danger.reason);
 }
@@ -20703,7 +20721,7 @@ import { randomUUID as randomUUID2 } from "node:crypto";
 var STORAGE_KEY = "profiles";
 var MAX_PROFILES = 200;
 var MAX_CA_BYTES = 64 * 1024;
-var CONTROL = /[\u0000-\u001f\u007f]/;
+var CONTROL = /[\u0000-\u001f\u007f\u{2028}\u{2029}]/u;
 var HOSTNAME = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$/;
 var IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
 var IPV6 = /^[0-9A-Fa-f:.]{2,45}$/;
@@ -20833,7 +20851,7 @@ import { lstat, mkdir, realpath, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 var QUERY_DIR = ".pgstudio";
 var MAX_FILES = 999;
-var oneLine = (text5, max2) => text5.replace(/[\r\n]/g, " ").trim().slice(0, max2);
+var oneLine = (text5, max2) => text5.replace(/[\r\n\u{2028}\u{2029}]/gu, " ").trim().slice(0, max2);
 function queryFileText(connection2, database, sql) {
   const lines = [`-- connection: ${oneLine(connection2, 128)}`];
   if (database !== null) lines.push(`-- database: ${oneLine(database, 63)}`);
@@ -21237,6 +21255,10 @@ LIMIT 100;
       }
       let session = sessions.get(tabId);
       if (session && (session.profileId !== profile.id || session.database !== profile.database)) {
+        if (session.running) throw new StudioError("busy");
+        if (session.tx !== "idle") {
+          throw new StudioError("busy", { detail: "Commit or roll back the open transaction before switching connection or database." });
+        }
         const old = session;
         sessions.delete(tabId);
         void old.close();

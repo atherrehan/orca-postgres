@@ -61,14 +61,43 @@ export function classify(statement: string): string | null {
   const masked = maskLiterals(statement)
   // Data-modifying statements nested anywhere (e.g. WITH d AS (DELETE …) UPDATE … WHERE …),
   // whatever the main statement is.
-  const nested = words(masked).some(
+  const all = words(masked)
+  const nested = all.some(
     (w) => w.depth > 0 && (w.word === 'delete' || w.word === 'update' || w.word === 'merge' || w.word === 'truncate')
   )
   // Changing how strings are read, by SET or by set_config('…') (the name may sit in a string).
   if (/\b(standard_conforming_strings|backslash_quote)\b/i.test(stripComments(statement))) {
     return 'Changes how strings are read (standard_conforming_strings / backslash_quote)'
   }
-  return classifyMain(statement, masked) ?? (nested ? 'Data-modifying statement inside WITH or a subquery' : null)
+  return (
+    classifyMain(statement, masked) ??
+    (nestedWipe(all)
+      ? 'DELETE or UPDATE without WHERE inside WITH or a subquery'
+      : nested
+        ? 'Data-modifying statement inside WITH or a subquery'
+        : null)
+  )
+}
+
+/** Words up to RETURNING: a column alias after it may be called "where". */
+function beforeReturning(rest: string[]): string[] {
+  const at = rest.indexOf('returning')
+  return at === -1 ? rest : rest.slice(0, at)
+}
+
+/** A DELETE or UPDATE nested in parentheses (a WITH query) with no WHERE of its own, or a nested TRUNCATE. */
+function nestedWipe(all: { word: string; depth: number }[]): boolean {
+  return all.some((w, i) => {
+    if (w.depth === 0) return false
+    if (w.word === 'truncate') return true
+    if (w.word !== 'delete' && w.word !== 'update') return false
+    const own: string[] = []
+    for (const next of all.slice(i + 1)) {
+      if (next.depth < w.depth) break
+      if (next.depth === w.depth) own.push(next.word)
+    }
+    return !beforeReturning(own).includes('where')
+  })
 }
 
 function classifyMain(statement: string, masked: string): string | null {
@@ -84,9 +113,9 @@ function classifyMain(statement: string, masked: string): string | null {
     case 'alter':
       return `ALTER ${rest[0]?.toUpperCase() ?? ''}`.trim()
     case 'delete':
-      return rest.includes('where') ? null : 'DELETE without WHERE (deletes every row)'
+      return beforeReturning(rest).includes('where') ? null : 'DELETE without WHERE (deletes every row)'
     case 'update':
-      return rest.includes('where') ? null : 'UPDATE without WHERE (changes every row)'
+      return beforeReturning(rest).includes('where') ? null : 'UPDATE without WHERE (changes every row)'
     case 'merge':
       return 'MERGE (can change or delete rows)'
     case 'grant':
@@ -149,7 +178,7 @@ export function dangers(script: string): Danger[] {
 }
 
 /** Statements that change or remove every row, or remove an object: confirmed on every connection. */
-const DESTRUCTIVE = /^(?:EXPLAIN ANALYZE runs it: |PREPARE of )?(?:DELETE without WHERE|UPDATE without WHERE|TRUNCATE|DROP)\b/
+const DESTRUCTIVE = /^(?:EXPLAIN ANALYZE runs it: |PREPARE of )?(?:DELETE without WHERE|UPDATE without WHERE|TRUNCATE|DROP|DELETE or UPDATE without WHERE inside)\b/
 
 export function isDestructive(danger: Danger): boolean {
   return DESTRUCTIVE.test(danger.reason)

@@ -23799,17 +23799,27 @@ function studioTheme() {
 
 // src/editor/header.ts
 var HEADER = /^--\s*connection:[ \t]*([^\r\n]*)/i;
-var DATABASE = /^--\s*database:[ \t]*([^\r\n]*)$/im;
+var DATABASE = /^--\s*database:[ \t]*([^\r\n]*)$/i;
 var BLOCK = /^(?:--[^\r\n]*(?:\r?\n|$))*/;
-var clean = (name2) => name2.replace(/[\r\n]/g, " ").trim().slice(0, 128);
+var clean = (name2) => name2.replace(/[\r\n\u{2028}\u{2029}]/gu, " ").trim().slice(0, 128);
+function databaseLine(doc2) {
+  const block = BLOCK.exec(doc2)?.[0] ?? "";
+  let index = 0;
+  for (const line of block.split("\n")) {
+    const text = line.replace(/\r$/, "");
+    const match = DATABASE.exec(text);
+    if (match) return { index, text, name: match[1] ?? "" };
+    index += line.length + 1;
+  }
+  return null;
+}
 function readConnectionName(doc2) {
   const match = HEADER.exec(doc2);
   const name2 = match?.[1]?.trim() ?? "";
   return name2 === "" ? null : name2.slice(0, 128);
 }
 function readDatabaseName(doc2) {
-  const block = BLOCK.exec(doc2)?.[0] ?? "";
-  const name2 = DATABASE.exec(block)?.[1]?.trim() ?? "";
+  const name2 = databaseLine(doc2)?.name.trim() ?? "";
   return name2 === "" ? null : name2.slice(0, 63);
 }
 function headerLine(name2) {
@@ -23822,11 +23832,10 @@ function headerChange(doc2, name2) {
 ` };
 }
 function databaseChange(doc2, database2) {
-  const block = BLOCK.exec(doc2)?.[0] ?? "";
-  const existing = DATABASE.exec(block);
+  const existing = databaseLine(doc2);
   if (existing) {
     const from = existing.index;
-    let to = from + existing[0].length;
+    let to = from + existing.text.length;
     if (database2 === null) {
       if (doc2[to] === "\r") to++;
       if (doc2[to] === "\n") to++;
@@ -24244,13 +24253,31 @@ function explained(statement) {
 }
 function classify(statement) {
   const masked = maskLiterals(statement);
-  const nested = words(masked).some(
+  const all = words(masked);
+  const nested = all.some(
     (w) => w.depth > 0 && (w.word === "delete" || w.word === "update" || w.word === "merge" || w.word === "truncate")
   );
   if (/\b(standard_conforming_strings|backslash_quote)\b/i.test(stripComments(statement))) {
     return "Changes how strings are read (standard_conforming_strings / backslash_quote)";
   }
-  return classifyMain(statement, masked) ?? (nested ? "Data-modifying statement inside WITH or a subquery" : null);
+  return classifyMain(statement, masked) ?? (nestedWipe(all) ? "DELETE or UPDATE without WHERE inside WITH or a subquery" : nested ? "Data-modifying statement inside WITH or a subquery" : null);
+}
+function beforeReturning(rest) {
+  const at = rest.indexOf("returning");
+  return at === -1 ? rest : rest.slice(0, at);
+}
+function nestedWipe(all) {
+  return all.some((w, i2) => {
+    if (w.depth === 0) return false;
+    if (w.word === "truncate") return true;
+    if (w.word !== "delete" && w.word !== "update") return false;
+    const own = [];
+    for (const next of all.slice(i2 + 1)) {
+      if (next.depth < w.depth) break;
+      if (next.depth === w.depth) own.push(next.word);
+    }
+    return !beforeReturning(own).includes("where");
+  });
 }
 function classifyMain(statement, masked) {
   const top2 = topLevel(masked);
@@ -24264,9 +24291,9 @@ function classifyMain(statement, masked) {
     case "alter":
       return `ALTER ${rest[0]?.toUpperCase() ?? ""}`.trim();
     case "delete":
-      return rest.includes("where") ? null : "DELETE without WHERE (deletes every row)";
+      return beforeReturning(rest).includes("where") ? null : "DELETE without WHERE (deletes every row)";
     case "update":
-      return rest.includes("where") ? null : "UPDATE without WHERE (changes every row)";
+      return beforeReturning(rest).includes("where") ? null : "UPDATE without WHERE (changes every row)";
     case "merge":
       return "MERGE (can change or delete rows)";
     case "grant":
@@ -24323,7 +24350,7 @@ function dangers(script) {
   }
   return out;
 }
-var DESTRUCTIVE = /^(?:EXPLAIN ANALYZE runs it: |PREPARE of )?(?:DELETE without WHERE|UPDATE without WHERE|TRUNCATE|DROP)\b/;
+var DESTRUCTIVE = /^(?:EXPLAIN ANALYZE runs it: |PREPARE of )?(?:DELETE without WHERE|UPDATE without WHERE|TRUNCATE|DROP|DELETE or UPDATE without WHERE inside)\b/;
 function isDestructive(danger) {
   return DESTRUCTIVE.test(danger.reason);
 }

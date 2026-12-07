@@ -13,7 +13,8 @@ import {
 const STORAGE_KEY = 'profiles'
 const MAX_PROFILES = 200
 const MAX_CA_BYTES = 64 * 1024
-const CONTROL = /[\u0000-\u001f\u007f]/
+// Control characters, plus the Unicode line and paragraph separators (a name must stay one line).
+const CONTROL = /[\u0000-\u001f\u007f\u{2028}\u{2029}]/u
 const HOSTNAME = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.?$/
 const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/
 const IPV6 = /^[0-9A-Fa-f:.]{2,45}$/

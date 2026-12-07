@@ -3,11 +3,25 @@
 //   -- database: <database name>
 // Only names are ever stored in the file — never a host, user or password.
 const HEADER = /^--\s*connection:[ \t]*([^\r\n]*)/i
-const DATABASE = /^--\s*database:[ \t]*([^\r\n]*)$/im
+// Matched line by line (no `m` flag: it would also split at U+2028/U+2029 inside a name).
+const DATABASE = /^--\s*database:[ \t]*([^\r\n]*)$/i
 /** The header block: the leading comment lines (the database line must be among them). */
 const BLOCK = /^(?:--[^\r\n]*(?:\r?\n|$))*/
 
-const clean = (name: string): string => name.replace(/[\r\n]/g, ' ').trim().slice(0, 128)
+const clean = (name: string): string => name.replace(/[\r\n\u{2028}\u{2029}]/gu, ' ').trim().slice(0, 128)
+
+/** The database line in the header block: where it starts, its text and the name it gives. */
+function databaseLine(doc: string): { index: number; text: string; name: string } | null {
+  const block = BLOCK.exec(doc)?.[0] ?? ''
+  let index = 0
+  for (const line of block.split('\n')) {
+    const text = line.replace(/\r$/, '')
+    const match = DATABASE.exec(text)
+    if (match) return { index, text, name: match[1] ?? '' }
+    index += line.length + 1
+  }
+  return null
+}
 
 export function readConnectionName(doc: string): string | null {
   const match = HEADER.exec(doc)
@@ -17,8 +31,7 @@ export function readConnectionName(doc: string): string | null {
 
 /** The database named in the header block, or null to use the connection's own database. */
 export function readDatabaseName(doc: string): string | null {
-  const block = BLOCK.exec(doc)?.[0] ?? ''
-  const name = DATABASE.exec(block)?.[1]?.trim() ?? ''
+  const name = databaseLine(doc)?.name.trim() ?? ''
   return name === '' ? null : name.slice(0, 63)
 }
 
@@ -43,11 +56,10 @@ export function headerChange(doc: string, name: string): { from: number; to: num
  * right after the connection line.
  */
 export function databaseChange(doc: string, database: string | null): { from: number; to: number; insert: string } {
-  const block = BLOCK.exec(doc)?.[0] ?? ''
-  const existing = DATABASE.exec(block)
+  const existing = databaseLine(doc)
   if (existing) {
     const from = existing.index
-    let to = from + existing[0].length
+    let to = from + existing.text.length
     if (database === null) {
       if (doc[to] === '\r') to++
       if (doc[to] === '\n') to++

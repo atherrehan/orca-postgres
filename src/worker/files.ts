@@ -11,7 +11,7 @@ import { StudioError } from '../shared/errors.ts'
 export const QUERY_DIR = '.pgstudio'
 const MAX_FILES = 999
 
-const oneLine = (text: string, max: number): string => text.replace(/[\r\n]/g, ' ').trim().slice(0, max)
+const oneLine = (text: string, max: number): string => text.replace(/[\r\n\u{2028}\u{2029}]/gu, ' ').trim().slice(0, max)
 
 /** The file's text: the header the Query Tool reads (names only), then the SQL. */
 export function queryFileText(connection: string, database: string | null, sql: string): string {
