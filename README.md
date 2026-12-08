@@ -27,7 +27,7 @@ and other Entra-protected servers).
 1. Install PostgreSQL Studio from Orca's plugin catalog, or from a terminal:
 
    ```bash
-   orca plugin install atherrehan/orca-postgres@v0.1.0
+   orca plugin install atherrehan/orca-postgres@v0.1.1
    ```
 
    Orca lists the access the plugin asks for; approve it to enable the plugin. Needs Orca 1.4.276 or
@@ -121,7 +121,7 @@ database. Never point them at a database with data you care about.
 
 ## Changelog
 
-### Unreleased
+### 0.1.1 (2026-12-08)
 
 - **Refresh** on databases, schemas and folders, not only servers.
 - **Count rows** on tables: an exact count on request (read-only, 30 s limit). The estimated row
