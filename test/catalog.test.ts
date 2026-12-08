@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { children, databaseOf, MAX_ITEMS, validateRef } from '../src/worker/db/catalog.ts'
+import { children, countRows, databaseOf, MAX_ITEMS, validateRef } from '../src/worker/db/catalog.ts'
 import type { Sql } from '../src/worker/db/pools.ts'
 import { StudioError } from '../src/shared/errors.ts'
 
@@ -57,7 +57,7 @@ test('tree nodes carry refs, quoted names and details', async () => {
     if (text.includes('from pg_namespace')) return [{ nspname: 'public' }]
     if (text.includes('pg_get_function_identity_arguments')) return [{ proname: 'f', args: 'a integer', prokind: 'f' }]
     if (text.includes('format_type')) return [{ attname: 'id', type: 'bigint', attnotnull: true, pk: true }]
-    if (text.includes('reltuples')) return [{ relname: 'My Table', relkind: 'r', estimate: '1234' }]
+    if (text.includes('from pg_class c join pg_namespace')) return [{ relname: 'My Table', relkind: 'r' }]
     return []
   })
   const dbs = await children(sql, { kind: 'server' })
@@ -65,7 +65,7 @@ test('tree nodes carry refs, quoted names and details', async () => {
 
   const tables = await children(sql, { kind: 'folder', db: 'app', schema: 'public', folder: 'tables' })
   assert.equal(tables.nodes[0]?.qualified, 'public."My Table"')
-  assert.equal(tables.nodes[0]?.detail, '~1,234 rows')
+  assert.equal(tables.nodes[0]?.detail, undefined, 'no row estimates: they were missing or stale too often')
   assert.deepEqual(tables.nodes[0]?.ref, { kind: 'relation', db: 'app', schema: 'public', name: 'My Table', relkind: 'table' })
 
   const fns = await children(sql, { kind: 'folder', db: 'app', schema: 'public', folder: 'functions' })
@@ -90,4 +90,29 @@ test('long lists are capped and marked truncated', async () => {
   const result = await children(sql, { kind: 'server' })
   assert.equal(result.nodes.length, MAX_ITEMS)
   assert.equal(result.truncated, true)
+})
+
+test('countRows: read-only, time-limited, names escaped by the driver, tables only', async () => {
+  const seen: { mode?: string; texts: string[]; idents: string[] } = { texts: [], idents: [] }
+  const tx = Object.assign(
+    async (strings: TemplateStringsArray) => {
+      seen.texts.push(strings.join('?'))
+      return strings.join('').includes('count(*)') ? [{ n: '3' }] : []
+    },
+    {}
+  )
+  const ident = (name: string) => {
+    seen.idents.push(name)
+    return name
+  }
+  const txFn = ((first: unknown, ...rest: unknown[]) =>
+    typeof first === 'string' ? ident(first) : tx(first as TemplateStringsArray, ...(rest as []))) as never
+  const sql = { begin: async (mode: string, run: (t: unknown) => Promise<unknown>) => ((seen.mode = mode), run(txFn)) } as unknown as Sql
+  const ref = { kind: 'relation', db: 'app', schema: 'public', name: 'Odd "Name"', relkind: 'table' } as const
+  assert.equal(await countRows(sql, ref), '3')
+  assert.equal(seen.mode, 'read only')
+  assert.match(seen.texts[0] ?? '', /statement_timeout/)
+  assert.deepEqual(seen.idents, ['public', 'Odd "Name"'], 'identifiers go through the driver, never into the SQL text')
+  await assert.rejects(countRows(sql, { ...ref, relkind: 'view' }), (e: unknown) => e instanceof StudioError)
+  await assert.rejects(countRows(sql, { kind: 'schema', db: 'app', schema: 'public' }), (e: unknown) => e instanceof StudioError)
 })

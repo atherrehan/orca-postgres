@@ -12,7 +12,7 @@ import {
 import type { CliTokenFn } from './auth/entra.ts'
 import { TokenService } from './auth/entra.ts'
 import { BrowserAuth, type MsalFactory } from './auth/msal.ts'
-import { children, completionSchema, databaseOf, validateRef } from './db/catalog.ts'
+import { children, completionSchema, countRows, databaseOf, validateRef } from './db/catalog.ts'
 import { mapError, testConnection, type Driver } from './db/connect.ts'
 import { Pools } from './db/pools.ts'
 import { MemoryBudget, QuerySession } from './db/runner.ts'
@@ -332,6 +332,18 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
         return await children(sql, ref)
       } catch (error) {
         throw mapError(error)
+      }
+    })
+  )
+
+  orca.panels.handle('pg.browser.count', (input) =>
+    settle(async () => {
+      const ref = validateRef(input?.ref)
+      const { sql } = await openPool(input?.id, databaseOf(ref))
+      try {
+        return { count: await countRows(sql, ref) }
+      } catch (error) {
+        throw error instanceof StudioError ? error : mapError(error)
       }
     })
   )

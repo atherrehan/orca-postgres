@@ -64,10 +64,6 @@ function capped(rows: Row[], map: (row: Row) => TreeNode): TreeChildren {
 
 const RELKIND: Record<string, RelationKind> = { r: 'table', p: 'partitioned', v: 'view', m: 'matview', f: 'foreign' }
 
-const estimate = (n: unknown): string | undefined => {
-  const v = Number(n)
-  return Number.isFinite(v) && v >= 0 ? `~${v.toLocaleString('en-US')} rows` : undefined
-}
 
 async function databases(sql: Sql): Promise<TreeChildren> {
   const rows = await sql`
@@ -117,7 +113,7 @@ async function relations(sql: Sql, db: string, schema: string, kinds: string[]):
   // kinds come from a fixed map below, but are bound as parameters all the same.
   const [k1 = '', k2 = ''] = kinds
   const rows = await sql`
-    select c.relname, c.relkind::text as relkind, c.reltuples::bigint::text as estimate
+    select c.relname, c.relkind::text as relkind
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = ${schema} and (c.relkind::text = ${k1} or c.relkind::text = ${k2}) and not c.relispartition
     order by c.relname limit ${MAX_ITEMS + 1}`
@@ -130,8 +126,7 @@ async function relations(sql: Sql, db: string, schema: string, kinds: string[]):
       ref: { kind: 'relation', db, schema, name: s(r.relname), relkind },
       qualified: qualified(schema, s(r.relname))
     }
-    const detail = relkind === 'partitioned' ? 'partitioned' : relkind === 'table' ? estimate(r.estimate) : undefined
-    if (detail) node.detail = detail
+    if (relkind === 'partitioned') node.detail = 'partitioned'
     return node
   })
 }
@@ -271,4 +266,21 @@ export async function children(sql: Sql, ref: NodeRef): Promise<TreeChildren> {
       if (ref.folder === 'indexes') return indexes(sql, ref.schema, ref.name)
       return constraints(sql, ref.schema, ref.name)
   }
+}
+
+/** Relations whose rows can be counted on request (views and foreign tables could run anything). */
+export const COUNTABLE: readonly RelationKind[] = ['table', 'partitioned', 'matview']
+export const COUNT_TIMEOUT_MS = 30_000
+
+/**
+ * The exact number of rows in a table, counted only when the person asks. The names are escaped by
+ * the driver as identifiers, and the count runs read-only with a 30 s statement timeout.
+ */
+export async function countRows(sql: Sql, ref: NodeRef): Promise<string> {
+  if (ref.kind !== 'relation' || !COUNTABLE.includes(ref.relkind)) throw new StudioError('invalid_profile', { field: 'ref' })
+  const rows = await sql.begin('read only', async (tx) => {
+    await tx`select set_config('statement_timeout', ${String(COUNT_TIMEOUT_MS)}, true)`
+    return tx`select count(*)::text as n from ${tx(ref.schema)}.${tx(ref.name)}`
+  })
+  return s(rows[0]?.n ?? '0')
 }

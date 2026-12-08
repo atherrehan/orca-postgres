@@ -19766,10 +19766,6 @@ function capped(rows, map) {
   return { nodes: rows.slice(0, MAX_ITEMS).map(map), truncated };
 }
 var RELKIND = { r: "table", p: "partitioned", v: "view", m: "matview", f: "foreign" };
-var estimate = (n) => {
-  const v = Number(n);
-  return Number.isFinite(v) && v >= 0 ? `~${v.toLocaleString("en-US")} rows` : void 0;
-};
 async function databases(sql) {
   const rows = await sql`
     select datname from pg_database
@@ -19814,7 +19810,7 @@ async function folders(sql, db, schema) {
 async function relations(sql, db, schema, kinds) {
   const [k1 = "", k2 = ""] = kinds;
   const rows = await sql`
-    select c.relname, c.relkind::text as relkind, c.reltuples::bigint::text as estimate
+    select c.relname, c.relkind::text as relkind
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = ${schema} and (c.relkind::text = ${k1} or c.relkind::text = ${k2}) and not c.relispartition
     order by c.relname limit ${MAX_ITEMS + 1}`;
@@ -19827,8 +19823,7 @@ async function relations(sql, db, schema, kinds) {
       ref: { kind: "relation", db, schema, name: s(r.relname), relkind },
       qualified: qualified(schema, s(r.relname))
     };
-    const detail = relkind === "partitioned" ? "partitioned" : relkind === "table" ? estimate(r.estimate) : void 0;
-    if (detail) node2.detail = detail;
+    if (relkind === "partitioned") node2.detail = "partitioned";
     return node2;
   });
 }
@@ -19957,6 +19952,16 @@ async function children(sql, ref) {
       if (ref.folder === "indexes") return indexes(sql, ref.schema, ref.name);
       return constraints(sql, ref.schema, ref.name);
   }
+}
+var COUNTABLE = ["table", "partitioned", "matview"];
+var COUNT_TIMEOUT_MS = 3e4;
+async function countRows(sql, ref) {
+  if (ref.kind !== "relation" || !COUNTABLE.includes(ref.relkind)) throw new StudioError("invalid_profile", { field: "ref" });
+  const rows = await sql.begin("read only", async (tx) => {
+    await tx`select set_config('statement_timeout', ${String(COUNT_TIMEOUT_MS)}, true)`;
+    return tx`select count(*)::text as n from ${tx(ref.schema)}.${tx(ref.name)}`;
+  });
+  return s(rows[0]?.n ?? "0");
 }
 
 // src/worker/db/connect.ts
@@ -21151,6 +21156,18 @@ function createRuntime(orca, deps = {}) {
         return await children(sql, ref);
       } catch (error2) {
         throw mapError(error2);
+      }
+    })
+  );
+  orca.panels.handle(
+    "pg.browser.count",
+    (input) => settle(async () => {
+      const ref = validateRef(input?.ref);
+      const { sql } = await openPool(input?.id, databaseOf(ref));
+      try {
+        return { count: await countRows(sql, ref) };
+      } catch (error2) {
+        throw error2 instanceof StudioError ? error2 : mapError(error2);
       }
     })
   );

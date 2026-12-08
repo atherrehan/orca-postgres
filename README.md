@@ -14,7 +14,7 @@ and other Entra-protected servers).
 
 | | |
 |---|---|
-| **Object browser** | Servers → databases → schemas → tables, views, materialized views, foreign tables, functions and sequences → columns, indexes and constraints. Loaded as you expand. **View Data** and **Query Tool** buttons on servers, databases, schemas and tables. |
+| **Object browser** | Servers → databases → schemas → tables, views, materialized views, foreign tables, functions and sequences → columns, indexes and constraints. Loaded as you expand; **Refresh** on any level shows objects created since. **View Data**, **Query Tool** and an exact **Count rows** (on request) on tables. |
 | **Query Tool** | A `.pgsql` editor with PostgreSQL syntax highlighting and table/column autocomplete. Connection and database pickers in the toolbar. Run the selection, the whole script (F5 / Ctrl+Enter) or the statement at the cursor (Alt+F5). |
 | **Results** | A fast grid for large results (rows are streamed and paged), several result sets per script, a Messages tab with notices, timings and row counts, and errors that point at the line and column. Copy cells, with or without headers. |
 | **Transactions** | Auto-commit on or off, **Commit** / **Rollback** buttons, and the transaction state always visible. **Stop** cancels a running statement on the server. |
@@ -120,6 +120,12 @@ Live tests run only when you create `test/live.local.json` (git-ignored) pointin
 database. Never point them at a database with data you care about.
 
 ## Changelog
+
+### Unreleased
+
+- **Refresh** on databases, schemas and folders, not only servers.
+- **Count rows** on tables: an exact count on request (read-only, 30 s limit). The estimated row
+  counts are gone from the tree: PostgreSQL leaves them empty or stale for small tables.
 
 ### 0.1.0 (2026-12-07)
 

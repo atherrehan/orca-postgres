@@ -144,6 +144,10 @@ if (!live) {
       assert.ok(tables.some((n) => n.label === 'items'))
       const cols = await ask({ kind: 'relfolder', db: live.database, schema: 'spike', name: 'items', folder: 'columns' })
       assert.equal(cols.find((c) => c.label === 'id')?.icon, 'key')
+      assert.equal(tables.find((n) => n.label === 'items')?.detail, undefined, 'no row estimates in the tree')
+      const items = { kind: 'relation', db: live.database, schema: 'spike', name: 'items', relkind: 'table' }
+      const counted = await worker.request('pg.browser.count', { id, ref: items as never })
+      assert.ok(counted.ok && /^\d+$/.test(counted.data.count), JSON.stringify(counted))
     }
     const completion = await worker.request('pg.editor.schema', { id })
     assert.ok(completion.ok, JSON.stringify(completion))

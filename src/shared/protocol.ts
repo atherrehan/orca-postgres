@@ -184,6 +184,8 @@ declare module 'orca' {
     'pg.browser.connected': { output: string[] }
     /** Children of a tree node. */
     'pg.browser.children': { input: { id: string; ref: NodeRef }; output: Result<TreeChildren> }
+    /** The exact row count of a table, counted on request (read-only, 30 s limit). */
+    'pg.browser.count': { input: { id: string; ref: NodeRef }; output: Result<{ count: string }> }
     /** Tables and columns of a profile's database, for autocompletion in the Query Tool. */
     'pg.editor.schema': { input: { id: string; database?: string }; output: Result<CompletionSchema> }
     /** Creates a query file for a tree node in the focused workspace and opens it in the Query Tool. */

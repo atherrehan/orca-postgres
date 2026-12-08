@@ -449,6 +449,7 @@ var RESERVED = /* @__PURE__ */ new Set([
 ]);
 
 // src/panel/views/tree.ts
+var COUNTABLE = ["table", "partitioned", "matview"];
 var GLYPH = {
   server: "🖥",
   database: "🛢",
@@ -511,8 +512,25 @@ function childRow(profileId, node, depth, actions) {
   }
   if (ref && ref.kind === "relation") {
     bar.append(button("Copy SELECT", () => copyText(selectTop(ref.schema, ref.name)), "mini"));
+    if (COUNTABLE.includes(ref.relkind)) {
+      bar.append(
+        button("Count rows", () => {
+          setStatus(row, "muted", "Counting…", depth);
+          void actions.count(profileId, ref).then((result) => {
+            if (!result.ok) return setStatus(row, "error", describeError(result.error), depth);
+            const n = Number(result.data.count);
+            setStatus(row, "muted", `${Number.isFinite(n) ? n.toLocaleString("en-US") : result.data.count} rows (exact, counted now)`, depth);
+          });
+        }, "mini")
+      );
+    }
   }
-  if (ref) wireExpand(row, depth, () => actions.children(profileId, ref), (n) => childRow(profileId, n, depth + 1, actions));
+  if (ref) {
+    const expander = wireExpand(row, depth, () => actions.children(profileId, ref), (n) => childRow(profileId, n, depth + 1, actions));
+    if (ref.kind === "database" || ref.kind === "schema" || ref.kind === "folder" || ref.kind === "relfolder") {
+      bar.append(button("Refresh", () => expander.reload(), "mini"));
+    }
+  }
   return row.element;
 }
 function wireExpand(row, depth, load2, render, before) {
@@ -698,6 +716,7 @@ async function renderBrowser() {
       connect: (id, password) => safely(orca.plugin.request("pg.browser.connect", password ? { id, password } : { id }, { timeoutMs: REQUEST_TIMEOUT })),
       disconnect: (id) => safely(orca.plugin.request("pg.browser.disconnect", { id })),
       children: (id, ref) => safely(orca.plugin.request("pg.browser.children", { id, ref }, { timeoutMs: REQUEST_TIMEOUT })),
+      count: (id, ref) => safely(orca.plugin.request("pg.browser.count", { id, ref }, { timeoutMs: REQUEST_TIMEOUT })),
       open: (id, ref, mode) => safely(orca.plugin.request("pg.editor.open", { id, ref, mode })),
       manage: () => void renderList()
     }),

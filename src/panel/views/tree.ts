@@ -1,6 +1,8 @@
 // The object browser: a lazy tree like pgAdmin's. Servers are the saved connections; everything below
 // is loaded from the database catalog when expanded. Names are only ever shown with textContent.
-import type { NodeIcon, NodeRef, ProfileView, Result, TreeChildren, TreeNode } from '../../shared/protocol.ts'
+import type { NodeIcon, NodeRef, ProfileView, RelationKind, Result, TreeChildren, TreeNode } from '../../shared/protocol.ts'
+
+const COUNTABLE: readonly RelationKind[] = ['table', 'partitioned', 'matview']
 import { selectTop } from '../../shared/sql.ts'
 import { button, copyText, el, input } from '../dom.ts'
 import { describeError } from '../format.ts'
@@ -11,6 +13,8 @@ export type TreeActions = {
   children(id: string, ref: NodeRef): Promise<Result<TreeChildren>>
   /** Opens a new Query Tool tab for a node: an empty query, or (`data`) its first 100 rows. */
   open(id: string, ref: NodeRef, mode: 'query' | 'data'): Promise<Result<{ path: string }>>
+  /** Counts a table's rows exactly, only when asked. */
+  count(id: string, ref: NodeRef): Promise<Result<{ count: string }>>
   manage(): void
 }
 
@@ -84,8 +88,26 @@ function childRow(profileId: string, node: TreeNode, depth: number, actions: Tre
   }
   if (ref && ref.kind === 'relation') {
     bar.append(button('Copy SELECT', () => copyText(selectTop(ref.schema, ref.name)), 'mini'))
+    if (COUNTABLE.includes(ref.relkind)) {
+      bar.append(
+        button('Count rows', () => {
+          setStatus(row, 'muted', 'Counting…', depth)
+          void actions.count(profileId, ref).then((result) => {
+            if (!result.ok) return setStatus(row, 'error', describeError(result.error), depth)
+            const n = Number(result.data.count)
+            setStatus(row, 'muted', `${Number.isFinite(n) ? n.toLocaleString('en-US') : result.data.count} rows (exact, counted now)`, depth)
+          })
+        }, 'mini')
+      )
+    }
   }
-  if (ref) wireExpand(row, depth, () => actions.children(profileId, ref), (n) => childRow(profileId, n, depth + 1, actions))
+  if (ref) {
+    const expander = wireExpand(row, depth, () => actions.children(profileId, ref), (n) => childRow(profileId, n, depth + 1, actions))
+    // pgAdmin-style refresh: reload this level to see objects created since it was opened.
+    if (ref.kind === 'database' || ref.kind === 'schema' || ref.kind === 'folder' || ref.kind === 'relfolder') {
+      bar.append(button('Refresh', () => expander.reload(), 'mini'))
+    }
+  }
   return row.element
 }
 
