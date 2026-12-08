@@ -1,7 +1,7 @@
 // The panel/editor <-> worker contract, declared once and read by every side.
 import type { PublicError } from './errors.ts'
 
-export const VERSION = '0.1.2'
+export const VERSION = '0.1.3'
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: PublicError }
 

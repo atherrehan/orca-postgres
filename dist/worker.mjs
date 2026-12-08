@@ -19347,7 +19347,7 @@ function toPublicError(error2) {
 }
 
 // src/shared/protocol.ts
-var VERSION = "0.1.2";
+var VERSION = "0.1.3";
 var TLS_MODES = ["verify-full", "verify-ca", "disable"];
 var COLORS = ["none", "blue", "green", "orange", "red", "purple"];
 var FOLDERS = ["tables", "views", "matviews", "foreign", "functions", "sequences"];

@@ -27,7 +27,7 @@ and other Entra-protected servers).
 1. Install PostgreSQL Studio from Orca's plugin catalog, or from a terminal:
 
    ```bash
-   orca plugin install atherrehan/orca-postgres@v0.1.2
+   orca plugin install atherrehan/orca-postgres@v0.1.3
    ```
 
    Orca lists the access the plugin asks for; approve it to enable the plugin. Needs Orca 1.4.276 or
@@ -120,6 +120,11 @@ Live tests run only when you create `test/live.local.json` (git-ignored) pointin
 database. Never point them at a database with data you care about.
 
 ## Changelog
+
+### 0.1.3 (2026-12-08)
+
+- Refresh, expanding a node and Disconnect also update the open-connection count in the footer
+  right away.
 
 ### 0.1.2 (2026-12-08)
 
