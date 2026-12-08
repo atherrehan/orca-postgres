@@ -81,8 +81,10 @@ async function renderBrowser(): Promise<void> {
     objectBrowser(data.profiles, data.connected, {
       connect: (id, password) =>
         safely(orca.plugin.request('pg.browser.connect', password ? { id, password } : { id }, { timeoutMs: REQUEST_TIMEOUT })),
-      disconnect: (id) => safely(orca.plugin.request('pg.browser.disconnect', { id })),
-      children: (id, ref) => safely(orca.plugin.request('pg.browser.children', { id, ref }, { timeoutMs: REQUEST_TIMEOUT })),
+      disconnect: (id) => safely(orca.plugin.request('pg.browser.disconnect', { id })).finally(() => void updateFooter()),
+      // Expanding or refreshing a node also re-reads the open-connection count in the footer.
+      children: (id, ref) =>
+        safely(orca.plugin.request('pg.browser.children', { id, ref }, { timeoutMs: REQUEST_TIMEOUT })).finally(() => void updateFooter()),
       count: (id, ref) => safely(orca.plugin.request('pg.browser.count', { id, ref }, { timeoutMs: REQUEST_TIMEOUT })),
       open: (id, ref, mode) => safely(orca.plugin.request('pg.editor.open', { id, ref, mode })),
       manage: () => void renderList()
