@@ -1,14 +1,17 @@
 // The panel/editor <-> worker contract, declared once and read by every side.
 import type { PublicError } from './errors.ts'
 
-export const VERSION = '0.1.1'
+export const VERSION = '0.1.2'
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: PublicError }
 
 export type StudioState = {
   version: string
-  /** Open database sessions (Query Tool tabs plus object-browser pools). */
+  /** Database connections open right now (as pg_stat_activity would show them). */
   connected: number
+  /** Of those: the object browser's, and the Query Tool tabs'. */
+  browser: number
+  tabs: number
   /** How Orca protects secrets on this machine; passwords can only be remembered with os-keyring. */
   keyring: 'os-keyring' | 'unavailable' | 'unknown'
 }

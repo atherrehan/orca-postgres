@@ -7597,8 +7597,8 @@ function Exchange(kind, query2, lease, write) {
 function dated(oid) {
   return oid === 1184 || oid === 1114 || oid === 1082;
 }
-function Entry(name4, owner, oids) {
-  return { name: name4, owner, oids, columns: null, serializers: null, binary: null, binaryOf: null, state: "parsing", version: -1 };
+function Entry(name4, owner2, oids) {
+  return { name: name4, owner: owner2, oids, columns: null, serializers: null, binary: null, binaryOf: null, state: "parsing", version: -1 };
 }
 function Rows(columns3) {
   let state = states.get(columns3);
@@ -17996,11 +17996,11 @@ function getAuthCodeRequestUrl(config, authority, request, logger) {
 
 // node_modules/@azure/msal-node/dist/client/SilentRequestCoalescer.mjs
 var activeSilentTokenRequests = /* @__PURE__ */ new WeakMap();
-function acquireTokenSilentDeduped(owner, logger, silentRequestKey, correlationId, acquireToken) {
-  const existingRequests = activeSilentTokenRequests.get(owner);
+function acquireTokenSilentDeduped(owner2, logger, silentRequestKey, correlationId, acquireToken) {
+  const existingRequests = activeSilentTokenRequests.get(owner2);
   const activeRequests = existingRequests || /* @__PURE__ */ new Map();
   if (!existingRequests) {
-    activeSilentTokenRequests.set(owner, activeRequests);
+    activeSilentTokenRequests.set(owner2, activeRequests);
   }
   const inProgressRequest = activeRequests.get(silentRequestKey);
   if (inProgressRequest) {
@@ -18011,7 +18011,7 @@ function acquireTokenSilentDeduped(owner, logger, silentRequestKey, correlationI
   const activeRequest = Promise.resolve().then(acquireToken).finally(() => {
     activeRequests.delete(silentRequestKey);
     if (activeRequests.size === 0) {
-      activeSilentTokenRequests.delete(owner);
+      activeSilentTokenRequests.delete(owner2);
     }
   });
   activeRequests.set(silentRequestKey, activeRequest);
@@ -19347,7 +19347,7 @@ function toPublicError(error2) {
 }
 
 // src/shared/protocol.ts
-var VERSION = "0.1.1";
+var VERSION = "0.1.2";
 var TLS_MODES = ["verify-full", "verify-ca", "disable"];
 var COLORS = ["none", "blue", "green", "orange", "red", "purple"];
 var FOLDERS = ["tables", "views", "matviews", "foreign", "functions", "sequences"];
@@ -19974,7 +19974,7 @@ function tlsOption(profile) {
   }
   return caPem ? { ca: caPem, rejectUnauthorized: true, checkServerIdentity: () => void 0 } : { rejectUnauthorized: true, checkServerIdentity: () => void 0 };
 }
-function connectionOptions(profile, password2, max2 = 1) {
+function connectionOptions(profile, password2, max2 = 1, hooks) {
   const params = { application_name: APPLICATION_NAME };
   if (profile.readOnly) params.default_transaction_read_only = "on";
   return {
@@ -19990,7 +19990,9 @@ function connectionOptions(profile, password2, max2 = 1) {
     max_lifetime: 30 * 60,
     connection: params,
     onnotice: (_notice) => {
-    }
+    },
+    // Only the connection number is used: never the query text or its parameters.
+    ...hooks ? { debug: (connection2) => hooks.debug(connection2), onclose: (connection2) => hooks.onclose(connection2) } : {}
   };
 }
 var TLS_CODE = /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS|ERR_SSL|HOSTNAME|ALTNAME/i;
@@ -20042,13 +20044,16 @@ async function testConnection(driver, profile, password2) {
 }
 
 // src/worker/db/pools.ts
+var owner = (key2) => `browser:${key2}`;
 var Pools = class {
   #driver;
   #onChange;
   #max;
   #pools = /* @__PURE__ */ new Map();
-  constructor(driver, onChange, max2 = 8) {
+  #live;
+  constructor(driver, onChange, max2 = 8, live) {
     this.#driver = driver;
+    this.#live = live;
     this.#onChange = onChange;
     this.#max = max2;
   }
@@ -20069,12 +20074,13 @@ var Pools = class {
       existing.lastUsed = Date.now();
       return existing.sql;
     }
-    const sql = this.#driver(connectionOptions({ ...profile, database }, password2, 2));
+    const sql = this.#driver(connectionOptions({ ...profile, database }, password2, 2, this.#live?.hooks(owner(key2))));
     try {
       await sql`select 1`;
     } catch (error2) {
       await sql.end({ timeout: 1 }).catch(() => {
       });
+      this.#live?.forget(owner(key2));
       throw mapError(error2);
     }
     if (this.#pools.size >= this.#max) await this.#evictOldest();
@@ -20089,6 +20095,7 @@ var Pools = class {
     this.#pools.delete(oldest[0]);
     await oldest[1].sql.end({ timeout: 2 }).catch(() => {
     });
+    this.#live?.forget(owner(oldest[0]));
   }
   async closeProfile(profileId) {
     const closing = [];
@@ -20096,6 +20103,7 @@ var Pools = class {
       if (entry.profileId === profileId) {
         this.#pools.delete(key2);
         closing.push(entry.sql);
+        this.#live?.forget(owner(key2));
       }
     }
     await Promise.all(closing.map((sql) => sql.end({ timeout: 2 }).catch(() => {
@@ -20104,10 +20112,51 @@ var Pools = class {
   }
   async closeAll() {
     const all = [...this.#pools.values()];
+    for (const key2 of this.#pools.keys()) this.#live?.forget(owner(key2));
     this.#pools.clear();
     await Promise.all(all.map((e) => e.sql.end({ timeout: 2 }).catch(() => {
     })));
     this.#onChange(0);
+  }
+};
+
+// src/worker/db/live.ts
+var LiveConnections = class {
+  #open = /* @__PURE__ */ new Map();
+  #onChange;
+  constructor(onChange) {
+    this.#onChange = onChange;
+  }
+  /** Hooks for one pool or session; every connection it opens or closes is counted. */
+  hooks(owner2) {
+    return {
+      debug: (connection2) => {
+        const ids2 = this.#open.get(owner2) ?? /* @__PURE__ */ new Set();
+        if (ids2.has(connection2)) return;
+        ids2.add(connection2);
+        this.#open.set(owner2, ids2);
+        this.#onChange();
+      },
+      onclose: (connection2) => {
+        const ids2 = this.#open.get(owner2);
+        if (!ids2?.delete(connection2)) return;
+        if (ids2.size === 0) this.#open.delete(owner2);
+        this.#onChange();
+      }
+    };
+  }
+  /** Drops an owner whose pool or session was ended (its close events may never arrive). */
+  forget(owner2) {
+    if (this.#open.delete(owner2)) this.#onChange();
+  }
+  counts() {
+    let browser = 0;
+    let tabs = 0;
+    for (const [owner2, ids2] of this.#open) {
+      if (owner2.startsWith("browser:")) browser += ids2.size;
+      else tabs += ids2.size;
+    }
+    return { browser, tabs, total: browser + tabs };
   }
 };
 
@@ -20499,11 +20548,13 @@ var QuerySession = class {
   #budget;
   /** Characters this session's latest run holds in the shared budget. */
   #held = 0;
-  constructor(driver, profile, password2, statementTimeoutMs, budget = new MemoryBudget(MAX_RESULT_CHARS)) {
+  /** When the tab last ran, paged or ended a transaction; idle sessions are closed after a while. */
+  lastUsed = Date.now();
+  constructor(driver, profile, password2, statementTimeoutMs, budget = new MemoryBudget(MAX_RESULT_CHARS), hooks) {
     this.profileId = profile.id;
     this.database = profile.database;
     this.#budget = budget;
-    const options = connectionOptions(profile, password2, 1);
+    const options = connectionOptions(profile, password2, 1, hooks);
     if (statementTimeoutMs > 0) options.connection.statement_timeout = String(statementTimeoutMs);
     options.onnotice = (notice) => {
       this.#notices.push(`${notice.severity ?? "NOTICE"}: ${notice.message ?? ""}`);
@@ -20533,6 +20584,7 @@ var QuerySession = class {
    * `baseOffset` maps PostgreSQL's error positions back into the editor document.
    */
   async run(runId, script, baseOffset, rowLimit, autocommit, emit, tabId) {
+    this.lastUsed = Date.now();
     if (this.#running) throw new StudioError("busy");
     const running = { runId, cancelled: false, cancel: () => {
     } };
@@ -20642,6 +20694,7 @@ var QuerySession = class {
     this.#running.cancel();
   }
   page(runId, index, offset, limit3) {
+    this.lastUsed = Date.now();
     if (this.#latest?.runId !== runId) throw new StudioError("not_found");
     const stored = this.#latest.results.find((r) => r.result.index === index);
     if (!stored) throw new StudioError("not_found");
@@ -20665,6 +20718,7 @@ var QuerySession = class {
     return { offset: start2, rows, clipped };
   }
   async transaction(action) {
+    this.lastUsed = Date.now();
     if (this.#running) throw new StudioError("busy");
     try {
       await this.#sql.unsafe(action, [], { prepare: false });
@@ -20909,7 +20963,7 @@ async function writeExclusive(path, text5) {
 
 // src/worker/runtime.ts
 function statusText(connected) {
-  return `PG: ${connected} connected`;
+  return `PG: ${connected} open`;
 }
 function destinationChanged(before, after2) {
   return before.host.toLowerCase() !== after2.host.toLowerCase() || before.port !== after2.port || before.user !== after2.user;
@@ -20958,20 +21012,24 @@ function createRuntime(orca, deps = {}) {
     get: (key2) => orca.storage.get(key2),
     set: (key2, value2) => orca.storage.set(key2, value2)
   });
-  const state = { connected: 0 };
+  const state = { connected: 0, browser: 0, tabs: 0 };
   const sessions = /* @__PURE__ */ new Map();
-  const countChanged = () => {
-    state.connected = (pools?.count ?? 0) + sessions.size;
+  const live = new LiveConnections(() => {
+    const { browser, tabs, total } = live.counts();
+    if (total === state.connected && browser === state.browser) return;
+    Object.assign(state, { connected: total, browser, tabs });
     void refreshStatusBar();
     changed("connections");
-  };
-  const pools = deps.driver ? new Pools(deps.driver, () => countChanged()) : null;
+  });
+  const countChanged = () => changed("connections");
+  const pools = deps.driver ? new Pools(deps.driver, () => countChanged(), 8, live) : null;
   const sessionPasswords = /* @__PURE__ */ new Map();
   const closeSession = async (tabId) => {
     const session = sessions.get(tabId);
     if (!session) return;
     sessions.delete(tabId);
     await session.close();
+    live.forget(`tab:${tabId}`);
     countChanged();
   };
   const closeProfile = async (id) => {
@@ -20990,7 +21048,7 @@ function createRuntime(orca, deps = {}) {
         id: "connections",
         text: statusText(state.connected),
         tone: state.connected > 0 ? "success" : "neutral",
-        tooltip: `PostgreSQL Studio ${VERSION}`
+        tooltip: `PostgreSQL Studio ${VERSION}: ${state.browser} browser, ${state.tabs} Query Tool`
       });
     } catch {
     }
@@ -21017,6 +21075,8 @@ function createRuntime(orca, deps = {}) {
   orca.panels.handle("pg.state", async () => ({
     version: VERSION,
     connected: state.connected,
+    browser: state.browser,
+    tabs: state.tabs,
     keyring: await keys.protection()
   }));
   orca.panels.handle("pg.profiles.list", async () => Promise.all((await profiles.list()).map(view2)));
@@ -21284,7 +21344,7 @@ LIMIT 100;
       if (session?.running) throw new StudioError("busy");
       if (!session) {
         if (sessions.size >= MAX_SESSIONS) throw new StudioError("too_many_sessions");
-        const fresh = new QuerySession(deps.driver, profile, secretFor(profile, created), timeoutSec * 1e3, budget);
+        const fresh = new QuerySession(deps.driver, profile, secretFor(profile, created), timeoutSec * 1e3, budget, live.hooks(`tab:${tabId}`));
         session = fresh;
         sessions.set(tabId, fresh);
         countChanged();
@@ -21335,10 +21395,19 @@ LIMIT 100;
       return null;
     })
   );
+  const IDLE_TAB_MS = 30 * 60 * 1e3;
+  const idleSweep = setInterval(() => {
+    const now2 = Date.now();
+    for (const [tabId, session] of sessions) {
+      if (!session.running && session.tx === "idle" && now2 - session.lastUsed > IDLE_TAB_MS) void closeSession(tabId);
+    }
+  }, 60 * 1e3);
+  idleSweep.unref?.();
   void refreshStatusBar();
   orca.log(`PostgreSQL Studio worker ${VERSION} started`);
   return {
     async close() {
+      clearInterval(idleSweep);
       sessionPasswords.clear();
       for (const tabId of [...sessions.keys()]) await closeSession(tabId);
       await pools?.closeAll();

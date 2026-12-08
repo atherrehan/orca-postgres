@@ -7,6 +7,7 @@ import type { ConnectionProfile, ResultColumn, RowPage, RunEvent, StatementResul
 import { firstKeyword, splitStatements } from '../../shared/splitter.ts'
 import { mayReturnRows } from '../../shared/danger.ts'
 import { connectionOptions, mapError, type Driver, type PasswordSource } from './connect.ts'
+import type { ConnectionHooks } from './live.ts'
 import type { Sql } from './pools.ts'
 
 const BATCH = 500
@@ -88,11 +89,21 @@ export class QuerySession {
   /** Characters this session's latest run holds in the shared budget. */
   #held = 0
 
-  constructor(driver: Driver, profile: ConnectionProfile, password: PasswordSource, statementTimeoutMs: number, budget = new MemoryBudget(MAX_RESULT_CHARS)) {
+  /** When the tab last ran, paged or ended a transaction; idle sessions are closed after a while. */
+  lastUsed = Date.now()
+
+  constructor(
+    driver: Driver,
+    profile: ConnectionProfile,
+    password: PasswordSource,
+    statementTimeoutMs: number,
+    budget = new MemoryBudget(MAX_RESULT_CHARS),
+    hooks?: ConnectionHooks
+  ) {
     this.profileId = profile.id
     this.database = profile.database
     this.#budget = budget
-    const options = connectionOptions(profile, password, 1)
+    const options = connectionOptions(profile, password, 1, hooks)
     if (statementTimeoutMs > 0) options.connection.statement_timeout = String(statementTimeoutMs)
     options.onnotice = (notice: { severity?: string; message?: string }) => {
       this.#notices.push(`${notice.severity ?? 'NOTICE'}: ${notice.message ?? ''}`)
@@ -126,6 +137,7 @@ export class QuerySession {
    * `baseOffset` maps PostgreSQL's error positions back into the editor document.
    */
   async run(runId: string, script: string, baseOffset: number, rowLimit: number, autocommit: boolean, emit: (e: RunEvent) => void, tabId: string): Promise<void> {
+    this.lastUsed = Date.now()
     if (this.#running) throw new StudioError('busy')
     const running: Running = { runId, cancelled: false, cancel: () => {} }
     this.#running = running
@@ -240,6 +252,7 @@ export class QuerySession {
   }
 
   page(runId: string, index: number, offset: number, limit: number): RowPage {
+    this.lastUsed = Date.now()
     if (this.#latest?.runId !== runId) throw new StudioError('not_found')
     const stored = this.#latest.results.find((r) => r.result.index === index)
     if (!stored) throw new StudioError('not_found')
@@ -264,6 +277,7 @@ export class QuerySession {
   }
 
   async transaction(action: 'commit' | 'rollback'): Promise<TxState> {
+    this.lastUsed = Date.now()
     if (this.#running) throw new StudioError('busy')
     try {
       await this.#sql.unsafe(action, [], { prepare: false })

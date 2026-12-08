@@ -40,8 +40,8 @@ const secretsOf = (host: { data(): { secrets: Record<string, unknown> } }) => ho
 test('the built bundle starts, answers pg.state and sets the status bar', async () => {
   const host = mockHost({ results: { 'secrets.protection': { status: 'os-keyring' } } })
   const worker = await mountWorker(main, { host })
-  assert.deepEqual(await worker.request('pg.state'), { version: VERSION, connected: 0, keyring: 'os-keyring' })
-  assert.equal((host.callsOf('statusBar.update') as { text?: string }[]).at(-1)?.text, 'PG: 0 connected')
+  assert.deepEqual(await worker.request('pg.state'), { version: VERSION, connected: 0, browser: 0, tabs: 0, keyring: 'os-keyring' })
+  assert.equal((host.callsOf('statusBar.update') as { text?: string }[]).at(-1)?.text, 'PG: 0 open')
   await worker.deactivate()
 })
 
@@ -243,7 +243,7 @@ test('destinationChanged', () => {
 })
 
 test('status text', () => {
-  assert.equal(statusText(2), 'PG: 2 connected')
+  assert.equal(statusText(2), 'PG: 2 open')
 })
 
 /** A worker whose focused workspace is `root` on `hostId`, with a saved profile. */

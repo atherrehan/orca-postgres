@@ -27,7 +27,7 @@ and other Entra-protected servers).
 1. Install PostgreSQL Studio from Orca's plugin catalog, or from a terminal:
 
    ```bash
-   orca plugin install atherrehan/orca-postgres@v0.1.1
+   orca plugin install atherrehan/orca-postgres@v0.1.2
    ```
 
    Orca lists the access the plugin asks for; approve it to enable the plugin. Needs Orca 1.4.276 or
@@ -120,6 +120,14 @@ Live tests run only when you create `test/live.local.json` (git-ignored) pointin
 database. Never point them at a database with data you care about.
 
 ## Changelog
+
+### 0.1.2 (2026-12-08)
+
+- The panel footer and status bar count the database connections that are **really open**, matching
+  `pg_stat_activity` (hover the footer for browser vs Query Tool tabs). Before, idle connections
+  that had already closed were still counted.
+- A Query Tool tab left unused for 30 minutes gives its session back; its next run reconnects. A
+  running query or an open transaction is never dropped.
 
 ### 0.1.1 (2026-12-08)
 

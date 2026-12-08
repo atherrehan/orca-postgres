@@ -15,6 +15,7 @@ import { BrowserAuth, type MsalFactory } from './auth/msal.ts'
 import { children, completionSchema, countRows, databaseOf, validateRef } from './db/catalog.ts'
 import { mapError, testConnection, type Driver } from './db/connect.ts'
 import { Pools } from './db/pools.ts'
+import { LiveConnections } from './db/live.ts'
 import { MemoryBudget, QuerySession } from './db/runner.ts'
 import { KeyStore, type SecretsPort } from './keystore.ts'
 import { ProfileStore, validateDraft } from './profiles.ts'
@@ -35,7 +36,7 @@ export type RuntimeDeps = {
 }
 
 export function statusText(connected: number): string {
-  return `PG: ${connected} connected`
+  return `PG: ${connected} open`
 }
 
 /** True when an edit would send credentials to a different server or as a different user. */
@@ -99,15 +100,19 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
     get: (key) => orca.storage.get(key),
     set: (key, value) => orca.storage.set(key, value as never)
   })
-  const state = { connected: 0 }
+  const state = { connected: 0, browser: 0, tabs: 0 }
   /** Query Tool sessions, one per editor tab. */
   const sessions = new Map<string, QuerySession>()
-  const countChanged = (): void => {
-    state.connected = (pools?.count ?? 0) + sessions.size
+  /** Connections really open now; the count only changes when one opens or closes. */
+  const live = new LiveConnections(() => {
+    const { browser, tabs, total } = live.counts()
+    if (total === state.connected && browser === state.browser) return
+    Object.assign(state, { connected: total, browser, tabs })
     void refreshStatusBar()
     changed('connections')
-  }
-  const pools = deps.driver ? new Pools(deps.driver, () => countChanged()) : null
+  })
+  const countChanged = (): void => changed('connections')
+  const pools = deps.driver ? new Pools(deps.driver, () => countChanged(), 8, live) : null
   /** Passwords typed for "ask each time" profiles, kept in memory for the open session only. */
   const sessionPasswords = new Map<string, string>()
   const closeSession = async (tabId: string): Promise<void> => {
@@ -115,6 +120,7 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
     if (!session) return
     sessions.delete(tabId)
     await session.close()
+    live.forget(`tab:${tabId}`)
     countChanged()
   }
   const closeProfile = async (id: string): Promise<void> => {
@@ -135,7 +141,7 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
         id: 'connections',
         text: statusText(state.connected),
         tone: state.connected > 0 ? 'success' : 'neutral',
-        tooltip: `PostgreSQL Studio ${VERSION}`
+        tooltip: `PostgreSQL Studio ${VERSION}: ${state.browser} browser, ${state.tabs} Query Tool`
       })
     } catch {
       // Desktop only.
@@ -180,6 +186,8 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
   orca.panels.handle('pg.state', async (): Promise<StudioState> => ({
     version: VERSION,
     connected: state.connected,
+    browser: state.browser,
+    tabs: state.tabs,
     keyring: await keys.protection()
   }))
 
@@ -482,7 +490,7 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
       if (session?.running) throw new StudioError('busy')
       if (!session) {
         if (sessions.size >= MAX_SESSIONS) throw new StudioError('too_many_sessions')
-        const fresh = new QuerySession(deps.driver, profile, secretFor(profile, created), timeoutSec * 1000, budget)
+        const fresh = new QuerySession(deps.driver, profile, secretFor(profile, created), timeoutSec * 1000, budget, live.hooks(`tab:${tabId}`))
         session = fresh
         sessions.set(tabId, fresh)
         countChanged()
@@ -536,11 +544,23 @@ export function createRuntime(orca: OrcaWorkerApi, deps: RuntimeDeps = {}): Runt
     })
   )
 
+  // A Query Tool tab left unused for 30 minutes gives its session back. A running query or an open
+  // transaction is never dropped; the tab's next run simply reconnects.
+  const IDLE_TAB_MS = 30 * 60 * 1000
+  const idleSweep = setInterval(() => {
+    const now = Date.now()
+    for (const [tabId, session] of sessions) {
+      if (!session.running && session.tx === 'idle' && now - session.lastUsed > IDLE_TAB_MS) void closeSession(tabId)
+    }
+  }, 60 * 1000)
+  idleSweep.unref?.()
+
   void refreshStatusBar()
   orca.log(`PostgreSQL Studio worker ${VERSION} started`)
 
   return {
     async close() {
+      clearInterval(idleSweep)
       sessionPasswords.clear()
       for (const tabId of [...sessions.keys()]) await closeSession(tabId)
       await pools?.closeAll()

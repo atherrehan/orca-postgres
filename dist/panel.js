@@ -686,7 +686,8 @@ function show(...nodes) {
 async function updateFooter() {
   try {
     const state = await orca.plugin.request("pg.state");
-    footer.textContent = `v${state.version} · ${state.connected} connected`;
+    footer.textContent = `v${state.version} · ${state.connected} open connection${state.connected === 1 ? "" : "s"}`;
+    footer.title = `Open right now: ${state.browser} for the object browser, ${state.tabs} for Query Tool tabs. Idle connections close after a minute.`;
     return state;
   } catch {
     return null;

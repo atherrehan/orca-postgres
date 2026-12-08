@@ -155,9 +155,13 @@ if (!live) {
       assert.deepEqual(completion.data.schemas.spike?.items, ['id', 'big', 'amount', 'label'])
     }
     assert.deepEqual(await worker.request('pg.browser.connected'), [id])
-    assert.equal((host.callsOf('statusBar.update') as { text?: string }[]).at(-1)?.text, 'PG: 1 connected')
+    // Live connections, as the server sees them: the browser pool holds one or two.
+    const open = await worker.request('pg.state')
+    assert.ok(open.browser >= 1 && open.browser <= 2 && open.tabs === 0, JSON.stringify(open))
+    assert.equal((host.callsOf('statusBar.update') as { text?: string }[]).at(-1)?.text, `PG: ${open.connected} open`)
     await worker.request('pg.browser.disconnect', { id })
     assert.deepEqual(await worker.request('pg.browser.connected'), [])
+    assert.equal((await worker.request('pg.state')).connected, 0, 'disconnect closes them all')
     await worker.deactivate()
   })
 

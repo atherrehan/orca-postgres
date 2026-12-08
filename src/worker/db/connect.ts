@@ -5,6 +5,7 @@
 import type postgres from 'postgres'
 import { StudioError } from '../../shared/errors.ts'
 import type { ConnectionProfile, ConnectionTest } from '../../shared/protocol.ts'
+import type { ConnectionHooks } from './live.ts'
 
 export type PasswordSource = () => Promise<string>
 /** The postgres.js factory. Passed in (not imported) so unbundled tests never load the package. */
@@ -25,7 +26,7 @@ export function tlsOption(profile: Pick<ConnectionProfile, 'host' | 'tls'>): Tls
     : { rejectUnauthorized: true, checkServerIdentity: () => undefined }
 }
 
-export function connectionOptions(profile: ConnectionProfile, password: PasswordSource, max = 1) {
+export function connectionOptions(profile: ConnectionProfile, password: PasswordSource, max = 1, hooks?: ConnectionHooks) {
   const params: Record<string, string> = { application_name: APPLICATION_NAME }
   if (profile.readOnly) params.default_transaction_read_only = 'on'
   return {
@@ -40,7 +41,9 @@ export function connectionOptions(profile: ConnectionProfile, password: Password
     connect_timeout: 15,
     max_lifetime: 30 * 60,
     connection: params,
-    onnotice: (_notice: { severity?: string; message?: string }) => {}
+    onnotice: (_notice: { severity?: string; message?: string }) => {},
+    // Only the connection number is used: never the query text or its parameters.
+    ...(hooks ? { debug: (connection: number) => hooks.debug(connection), onclose: (connection: number) => hooks.onclose(connection) } : {})
   }
 }
 

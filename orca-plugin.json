@@ -3,7 +3,7 @@
   "manifestVersion": 2,
   "id": "postgres-studio",
   "name": "PostgreSQL Studio",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A pgAdmin-style PostgreSQL client for Orca: object browser and Query Tool, with username/password and Microsoft Entra ID sign-in. Secure by default.",
   "author": {
     "name": "atherrehan",
@@ -35,7 +35,7 @@
       { "id": "new-query", "title": "PostgreSQL Query Editor", "extension": ".pgsql", "template": "templates/query.pgsql" }
     ],
     "statusBarItems": [
-      { "id": "connections", "text": "PG: 0 connected", "icon": "database", "tone": "neutral", "tooltip": "PostgreSQL Studio connections" }
+      { "id": "connections", "text": "PG: 0 open", "icon": "database", "tone": "neutral", "tooltip": "PostgreSQL Studio connections" }
     ],
     "settings": [
       { "key": "rowLimit", "title": "Row limit", "description": "Rows fetched per query before you ask for more.", "type": "integer", "default": 1000, "minimum": 1, "maximum": 1000000 },
